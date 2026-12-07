@@ -1,0 +1,9 @@
+node_modules/
+*.db
+*.db-wal
+*.db-shm
+backups/
+config.local.json
+*.tgz
+.superpowers/
+dist/

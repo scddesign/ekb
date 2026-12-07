@@ -1,0 +1,36 @@
+{
+  "name": "ekb",
+  "version": "0.1.0",
+  "description": "An engineering knowledge base for Claude Code: records, review, a test gate and backups, served over MCP.",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/scddesign/ekb.git" },
+  "homepage": "https://github.com/scddesign/ekb#readme",
+  "type": "module",
+  "bin": {
+    "ekb": "dist/cli/main.js",
+    "ekb-mcp": "dist/mcp/main.js"
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "test": "node --test \"tests/**/*.test.ts\"",
+    "test:pack": "node --test tests/pack/pack-install.ts",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  },
+  "files": [
+    "dist",
+    "migrations",
+    "skill"
+  ]
+}

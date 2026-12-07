@@ -1,0 +1,9 @@
+{
+  "session_id": "2beddf59-ae7b-47b0-b69f-07fe78dcd7b1",
+  "transcript_path": "C:\\Users\\user\\.claude\\projects\\C--Users-user-AppData-Local-Temp-claude-s-378433107273-scratchpad-probe4b-proj\\2beddf59-ae7b-47b0-b69f-07fe78dcd7b1.jsonl",
+  "cwd": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\378433107273\\scratchpad\\probe4b\\proj",
+  "prompt_id": "45aa0d85-ec05-43c8-b9f0-add87be72172",
+  "agent_id": "ac5be6f88268ab117",
+  "agent_type": "Explore",
+  "hook_event_name": "SubagentStart"
+}
