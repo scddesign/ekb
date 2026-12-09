@@ -5,7 +5,7 @@ import { openGlobalDb } from '../db/open.ts';
 import { globalDbPath, profileDir } from '../db/paths.ts';
 import { EkbError } from '../repo/errors.ts';
 import { readMachineConfig } from '../services/context.ts';
-import { claudeBackupDir, claudePaths, DENY, entryPoint, HOOK_EVENTS, type HookEvent, hooks, MCP_ADD, NOTE, ownHook, PREVIOUS_NOTES, SKILLS, skillPaths, skillState, userMcp } from './claude.ts';
+import { claudeBackupDir, claudePaths, DENY, RETIRED_DENY, entryPoint, HOOK_EVENTS, type HookEvent, hooks, MCP_ADD, NOTE, ownHook, PREVIOUS_NOTES, SKILLS, skillPaths, skillState, userMcp } from './claude.ts';
 import { strictMode } from './strict.ts';
 import { arrayAt, blockOf, type Change, isObject, objectAt, type Plan, readJsonFile, keepCopy, prune, refuseLink, saveJsonFile, withBlock, writeAtomic } from './files.ts';
 
@@ -69,15 +69,22 @@ export function planSetup(o: { global?: 'on' | 'off'; strict?: 'on' | 'off'; ski
     const before = changes.length;
     for (const [ev, list] of lists) planHooks(ev, list, entry, hk, st.file, changes);
     const missing = strict ? DENY.filter((r) => !deny.includes(r)) : [];
+    const retired = strict ? deny.filter((r) => RETIRED_DENY.includes(r as string)) : [];
+    if (retired.length > 0) {
+      changes.push({ action: 'remove', target: st.file, what: `permissions.deny: ${retired.length} retired rules` });
+    }
     if (missing.length > 0) {
-      perms.deny = [...deny, ...missing];
       changes.push({ action: 'add', target: st.file, what: `permissions.deny: ${missing.length} rules` });
     }
+    if (retired.length > 0 || missing.length > 0) {
+      perms.deny = [...deny.filter((r) => !RETIRED_DENY.includes(r as string)), ...missing];
+    }
     // Simple mode: take out what strict put in, only what EKB owns (the uninstall checks).
-    const drop = strict ? [] : deny.filter((r) => DENY.includes(r as string));
+    const ekbRule = (r: unknown) => DENY.includes(r as string) || RETIRED_DENY.includes(r as string);
+    const drop = strict ? [] : deny.filter(ekbRule);
     let dropped = drop.length > 0;
     if (dropped) {
-      perms.deny = deny.filter((r) => !DENY.includes(r as string));
+      perms.deny = deny.filter((r) => !ekbRule(r));
       changes.push({ action: 'remove', target: st.file, what: `permissions.deny: ${drop.length} rules` });
     }
     if (!strict) {

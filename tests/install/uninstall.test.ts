@@ -27,14 +27,14 @@ const OTHER_PT = { matcher: 'Write', hooks: [{ type: 'command', command: 'node c
 const CHECKOUT = path.resolve(import.meta.dirname, '..', '..').replaceAll('\\', '/');
 const PHASE3_RULES = ['Bash', 'PowerShell'].flatMap((t) => ['ekb', 'node *src/cli/main.ts'].flatMap((c) =>
   ['review', 'review *', 'archive *', 'restore *--replace-live*'].map((s) => `${t}(${c} ${s})`)));
-// Phase 4a's 32 deny rules, in order, and the six Phase 4b adds (ruling 5).
+// Phase 4a's 32 deny rules, in order.
 const RULES32 = ['Bash', 'PowerShell'].flatMap((t) => [
   ...['ekb', 'node *dist/cli/main.js', 'node *src/cli/main.ts'].flatMap((c) =>
     ['review', 'review *', 'archive *', 'restore *--replace-live*'].map((s) => `${c} ${s}`)),
   'ekb uninstall', 'ekb uninstall *', 'node *dist/cli/main.js uninstall*', 'node *src/cli/main.ts uninstall*',
 ].map((r) => `${t}(${r})`));
-const GATE_RULES = ['Bash', 'PowerShell'].flatMap((t) =>
-  ['ekb', 'node *dist/cli/main.js', 'node *src/cli/main.ts'].map((c) => `${t}(${c} gate override *)`));
+const SETUP_RULES = ['Bash', 'PowerShell'].flatMap((t) => ['ekb setup', 'ekb setup *', 'node *dist/cli/main.js setup*',
+  'node *src/cli/main.ts setup*'].map((r) => `${t}(${r})`));
 const PHASE3 = {
   hooks: {
     SessionStart: [OTHER_SS, {
@@ -191,12 +191,12 @@ test('a Phase 4a install upgraded by setup is still removed byte for byte (rulin
   ok(up, 'upgrade');
   assert.equal(up.stdout.split('\n').filter((l) => /^replace {2}.*settings\.json {2}hooks\./.test(l)).length, 2, up.stdout);
   assert.equal(up.stdout.split('\n').filter((l) => /^add {2}.*settings\.json {2}hooks\./.test(l)).length, 4, up.stdout);
-  assert.match(up.stdout, /^add {2}.*settings\.json {2}permissions\.deny: 6 rules$/m);
-  assert.deepEqual(e.read(e.settings).permissions.deny, ['Bash(rm *)', ...RULES32, ...GATE_RULES]);
+  assert.match(up.stdout, /^add {2}.*settings\.json {2}permissions\.deny: 8 rules$/m);
+  assert.deepEqual(e.read(e.settings).permissions.deny, ['Bash(rm *)', ...RULES32.filter((x) => !x.includes(' archive *')), ...SETUP_RULES]);
   const r = await cli(e.io, 'uninstall', '--apply');
   ok(r, 'uninstall');
   assert.equal(r.stdout.split('\n').filter((l) => /^remove {2}.*settings\.json {2}hooks\./.test(l)).length, 6, r.stdout);
-  assert.match(r.stdout, /^remove {2}.*settings\.json {2}permissions\.deny: 38 rules$/m);
+  assert.match(r.stdout, /^remove {2}.*settings\.json {2}permissions\.deny: 34 rules$/m);
   assert.deepEqual(e.bytes().settings, was);
 }));
 
@@ -233,7 +233,7 @@ test('uninstall lists each change and makes none without --apply (spec 9.1)', ()
     /^remove {2}.*settings\.json {2}hooks\.SubagentStart: node ".*" hook subagent-start$/m,
     /^remove {2}.*settings\.json {2}hooks\.Stop: node ".*" hook stop$/m,
     /^remove {2}.*settings\.json {2}hooks\.SubagentStop: node ".*" hook stop$/m,
-    /^remove {2}.*settings\.json {2}permissions\.deny: 38 rules$/m, /^remove {2}.*CLAUDE\.md {2}the EKB section$/m,
+    /^remove {2}.*settings\.json {2}permissions\.deny: 34 rules$/m, /^remove {2}.*CLAUDE\.md {2}the EKB section$/m,
     /^remove {2}.*skills[\\/]ekb-integrate[\\/]SKILL\.md {2}the \/ekb-integrate skill$/m,
     /^remove {2}.*skills[\\/]ekb-browse[\\/]SKILL\.md {2}the \/ekb-browse skill$/m,
     /^run {2}claude {2}mcp remove --scope user ekb$/m]) assert.match(r.stdout, re);

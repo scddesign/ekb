@@ -5,9 +5,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { stamp } from '../db/backup.ts';
 import { profileDir } from '../db/paths.ts';
 import { isObject, objectAt, readJsonFile, refuseLink } from './files.ts';
-import { claudeDir, DENY } from './strict.ts';
+import { claudeDir, DENY, RETIRED_DENY } from './strict.ts';
 
-export { DENY };
+export { DENY, RETIRED_DENY };
 
 /** Ruling 6: CLAUDE_CONFIG_DIR when set (settings, CLAUDE.md and .claude.json in it), else ~/.claude and ~/.claude.json. */
 export function claudePaths(): { settings: string; claudeMd: string; claudeJson: string; skills: string } {

@@ -9,7 +9,7 @@ import { writeAudit } from '../repo/audit.ts';
 import { EkbError } from '../repo/errors.ts';
 import { requireProject, withContext } from '../services/context.ts';
 import { exportVault } from '../services/export.ts';
-import { claudeBackupDir, claudePaths, DENY, entryPoint, HOOK_EVENTS, MCP_REMOVE, NOTE, ownHook, PREVIOUS_NOTES, SKILLS, skillPaths, skillState, userMcp } from './claude.ts';
+import { claudeBackupDir, claudePaths, DENY, RETIRED_DENY, entryPoint, HOOK_EVENTS, MCP_REMOVE, NOTE, ownHook, PREVIOUS_NOTES, SKILLS, skillPaths, skillState, userMcp } from './claude.ts';
 import { arrayAt, blockOf, type Change, isObject, keepCopy, objectAt, type Plan, prune, readJsonFile, refuseLink, saveJsonFile, withBlock,
   writeAtomic } from './files.ts';
 import { planProjectRemoval, vaultPointer } from './project.ts';
@@ -109,9 +109,9 @@ export function planUninstall(o: { deleteData: boolean }, io: Pick<Io, 'exec' | 
       edited = true;
     }
   }
-  const ours = deny.filter((r) => DENY.includes(r as string));
+  const ours = deny.filter((r) => DENY.includes(r as string) || RETIRED_DENY.includes(r as string));
   if (ours.length > 0) {
-    perms.deny = deny.filter((r) => !DENY.includes(r as string));
+    perms.deny = deny.filter((r) => !DENY.includes(r as string) && !RETIRED_DENY.includes(r as string));
     prune(st.data, 'permissions', 'deny');
     changes.push({ action: 'remove', target: st.file, what: `permissions.deny: ${ours.length} rules` });
     edited = true;

@@ -9,18 +9,21 @@ export function claudeDir(): string {
   return process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
 }
 
-const OWNER = ['review', 'review *', 'archive *', 'restore *--replace-live*'];
+const OWNER = ['review', 'review *', 'restore *--replace-live*'];
 const CLIS = ['ekb', 'node *dist/cli/main.js', 'node *src/cli/main.ts'];
 /**
- * Ruling 9: sixteen rules per tool; ruling 5 (Phase 4b) adds three gate override rules at the end: nineteen per tool,
- * thirty-eight in all. A superset of the 4a rules, so setup adds only the missing ones and uninstall removes them all.
- * Ruling F17: the rules match command starts only; the guard is the enforcement.
+ * The owner commands of the guard (owner decision 2026-12-08): review, restore --replace-live, uninstall and setup,
+ * seventeen rules per tool, thirty-four in all. Ruling F17: the rules match command starts only; the guard is the
+ * enforcement.
  */
 export const DENY: string[] = ['Bash', 'PowerShell'].flatMap((tool) => [
   ...CLIS.flatMap((cli) => OWNER.map((s) => `${cli} ${s}`)),
   'ekb uninstall', 'ekb uninstall *', 'node *dist/cli/main.js uninstall*', 'node *src/cli/main.ts uninstall*',
-  ...CLIS.map((cli) => `${cli} gate override *`),
+  'ekb setup', 'ekb setup *', 'node *dist/cli/main.js setup*', 'node *src/cli/main.ts setup*',
 ].map((r) => `${tool}(${r})`));
+/** Rules EKB 0.1 wrote for archive and gate override: strict setup takes them out, uninstall removes them too. */
+export const RETIRED_DENY: string[] = ['Bash', 'PowerShell'].flatMap((tool) =>
+  CLIS.flatMap((cli) => [`${cli} archive *`, `${cli} gate override *`]).map((r) => `${tool}(${r})`));
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 

@@ -53,7 +53,7 @@ Setup prints one line per change: the action (`add`, `replace`, `remove`, `creat
 |---|---|---|
 | Machine config | Writes `config.json` in the profile folder (`global.enabled`, `backup.copyTo`, `strict`). | none |
 | Global database | Creates `global.db` when the global knowledge base is on. | `--global off` |
-| Hooks | Adds hook groups to `~/.claude/settings.json`. Each runs the installed `dist/cli/main.js` by absolute path. In strict mode it also adds 38 deny rules. | `--skip hooks` |
+| Hooks | Adds hook groups to `~/.claude/settings.json`. Each runs the installed `dist/cli/main.js` by absolute path. In strict mode it also adds 34 deny rules (review, restore --replace-live, uninstall, setup) and removes the archive and gate override rules EKB 0.1 added. | `--skip hooks` |
 | CLAUDE.md note | Adds a short EKB section to `~/.claude/CLAUDE.md`. | `--skip note` |
 | Skills | Copies `/ekb-integrate` and `/ekb-browse` to `~/.claude/skills/<name>/SKILL.md`. | `--skip skill` |
 | MCP server | Runs `claude mcp add --scope user ekb -- ekb-mcp`. One registration serves every folder. | `--skip mcp` |

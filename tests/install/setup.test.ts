@@ -26,6 +26,12 @@ const RULES38 = ['Bash', 'PowerShell'].flatMap((t) => [
 ].map((r) => `${t}(${r})`));
 // Phase 4a's 32 rules.
 const RULES32 = RULES38.filter((r) => !r.includes('gate override'));
+// Owner decision 2026-12-08: archive and gate override are no longer owner commands; setup is.
+const isRetired = (r: string) => r.includes(' archive *') || r.includes('gate override');
+const SETUP_RULES = ['Bash', 'PowerShell'].flatMap((t) => ['ekb setup', 'ekb setup *', 'node *dist/cli/main.js setup*',
+  'node *src/cli/main.ts setup*'].map((r) => `${t}(${r})`));
+const RULES34 = ['Bash', 'PowerShell'].flatMap((t) => [
+  ...RULES38.filter((r) => r.startsWith(`${t}(`) && !isRetired(r)), ...SETUP_RULES.filter((r) => r.startsWith(`${t}(`))]);
 // Spec 10.2: the sixteen Phase 3 rules.
 const PHASE3_RULES = RULES32.filter((r) => !r.includes('dist/') && !r.includes('uninstall'));
 const OTHER_SS = { matcher: 'startup', hooks: [{ type: 'command', command: 'node handover-reminder.js' }] };
@@ -80,9 +86,20 @@ const write = (file: string, data: unknown): void => {
   fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data, null, 2));
 };
 
-test('DENY is the 38 rules (ruling 5)', () => {
-  assert.deepEqual(DENY, RULES38);
+test('DENY is the 34 rules: review, restore --replace-live, uninstall and setup (owner decision 2026-12-08)', () => {
+  assert.deepEqual(DENY, RULES34);
 });
+
+test('setup upgrades a 0.1 strict install: archive and gate override rules out, setup rules in (owner decision 2026-12-08)', () => inSetup(async (e) => {
+  write(e.settings, { permissions: { deny: ['Bash(rm *)', ...RULES38] } });
+  const r = await cli(e.io, 'setup', '--apply', '--strict', 'on');
+  assert.equal(r.code, 0, r.stderr);
+  const deny: string[] = e.read(e.settings).permissions.deny;
+  assert.deepEqual(deny, ['Bash(rm *)', ...RULES38.filter((x) => !isRetired(x)), ...SETUP_RULES]);
+  assert.deepEqual([...deny].sort(), ['Bash(rm *)', ...DENY].sort());
+  assert.match(r.stdout, /^remove {2}.*settings\.json {2}permissions\.deny: 12 retired rules$/m);
+  assert.equal((await cli(e.io, 'setup', '--apply')).stdout, 'nothing to change\n');
+}));
 
 test('setup shows each change and makes none without --apply (spec 9.1)', () => inSetup(async (e) => {
   const r = await cli(e.io, 'setup', '--strict', 'on', '--global', 'on');
@@ -95,7 +112,7 @@ test('setup shows each change and makes none without --apply (spec 9.1)', () => 
     /^add {2}.*settings\.json {2}hooks\.SubagentStart: node ".*" hook subagent-start$/m,
     /^add {2}.*settings\.json {2}hooks\.Stop: node ".*" hook stop$/m,
     /^add {2}.*settings\.json {2}hooks\.SubagentStop: node ".*" hook stop$/m,
-    /^add {2}.*settings\.json {2}permissions\.deny: 38 rules$/m, /^add {2}.*CLAUDE\.md {2}/m,
+    /^add {2}.*settings\.json {2}permissions\.deny: 34 rules$/m, /^add {2}.*CLAUDE\.md {2}/m,
     /^add {2}.*skills[\\/]ekb-integrate[\\/]SKILL\.md {2}the \/ekb-integrate skill$/m,
     /^run {2}claude {2}mcp add --scope user ekb -- ekb-mcp$/m]) assert.match(r.stdout, re);
   assert.match(r.stdout, /\nnot applied: run ekb setup --apply\n$/);
@@ -244,8 +261,9 @@ test('setup upgrades a Phase 4a install in place (ruling 22; Review Focus 1)',()
     ['hooks.SessionStart', 'hooks.PreToolUse']);
   assert.deepEqual(lines.filter((l) => /^add {2}.*settings\.json {2}hooks\./.test(l)).map((l) => l.split('  ')[2]!.split(':')[0]),
     ['hooks.PostToolUse', 'hooks.SubagentStart', 'hooks.Stop', 'hooks.SubagentStop']);
-  assert.match(r.stdout, /^add {2}.*settings\.json {2}permissions\.deny: 6 rules$/m);
-  assert.deepEqual(st.permissions.deny, [...fx.permissions.deny, ...DENY.filter((x) => x.includes('gate override'))]);
+  assert.match(r.stdout, /^add {2}.*settings\.json {2}permissions\.deny: 8 rules$/m);
+  assert.match(r.stdout, /^remove {2}.*settings\.json {2}permissions\.deny: 6 retired rules$/m);
+  assert.deepEqual(st.permissions.deny, [...fx.permissions.deny.filter((x: string) => !isRetired(x)), ...SETUP_RULES]);
   const again = await cli(e.io, 'setup', '--apply');
   assert.equal(again.stdout, 'nothing to change\n');
 }));
@@ -298,8 +316,8 @@ test('setup migrates the Phase 3 hand install (R-21)', () => inSetup(async (e) =
   assert.deepEqual(st.hooks.PreToolUse, [hooks(e.entry).PreToolUse, OTHER_PT]);
   assert.ok(!fs.readFileSync(e.settings, 'utf8').includes('src/hooks'));
   assert.ok(st.permissions.deny.includes('Bash(rm *)'));
-  for (const rule of RULES38) assert.equal(st.permissions.deny.filter((x: string) => x === rule).length, 1, rule);
-  assert.equal(st.permissions.deny.length, 39);
+  for (const rule of RULES34) assert.equal(st.permissions.deny.filter((x: string) => x === rule).length, 1, rule);
+  assert.equal(st.permissions.deny.length, 35);
 }));
 
 test('a hook group changed by hand is left alone and reported (spec 9.1)', () => inSetup(async (e) => {
@@ -651,7 +669,7 @@ test('a new computer gets strict false: five hook groups and no deny rules (simp
   assert.equal(readMachineConfig().strict, false);
 }));
 
-test('an existing config without the key gains strict true and keeps its six groups and 38 rules', () => inSetup(async (e) => {
+test('an existing config without the key gains strict true and keeps its six groups and 34 rules', () => inSetup(async (e) => {
   assert.equal((await cli(e.io, 'setup', '--apply', '--strict', 'on')).code, 0);
   write(e.cfg, { global: { enabled: true }, backup: { copyTo: null } });
   const before = fs.readFileSync(e.settings, 'utf8');
@@ -664,19 +682,19 @@ test('an existing config without the key gains strict true and keeps its six gro
   assert.deepEqual(e.read(e.settings).permissions.deny, DENY);
 }));
 
-test('--strict on adds the PostToolUse group and the 38 rules; --strict off removes exactly those', () => inSetup(async (e) => {
+test('--strict on adds the PostToolUse group and the 34 rules; --strict off removes exactly those', () => inSetup(async (e) => {
   assert.equal((await cli(e.io, 'setup', '--apply')).code, 0);
   const simple = fs.readFileSync(e.settings, 'utf8');
   const on = await cli(e.io, 'setup', '--apply', '--strict', 'on');
   assert.match(on.stdout, /^replace {2}.*config\.json {2}strict = true$/m);
   assert.match(on.stdout, /^add {2}.*settings\.json {2}hooks\.PostToolUse: /m);
-  assert.match(on.stdout, /^add {2}.*settings\.json {2}permissions\.deny: 38 rules$/m);
+  assert.match(on.stdout, /^add {2}.*settings\.json {2}permissions\.deny: 34 rules$/m);
   assert.deepEqual(e.read(e.settings).permissions.deny, DENY);
   assert.deepEqual(hookKeys(e.read(e.settings)).sort(), [...HOOK_EVENTS].sort());
   assert.match((await cli(e.io, 'setup', '--apply', '--strict', 'on')).stdout, /^nothing to change$/m);
   const off = await cli(e.io, 'setup', '--apply', '--strict', 'off');
   assert.match(off.stdout, /^remove {2}.*settings\.json {2}hooks\.PostToolUse: /m);
-  assert.match(off.stdout, /^remove {2}.*settings\.json {2}permissions\.deny: 38 rules$/m);
+  assert.match(off.stdout, /^remove {2}.*settings\.json {2}permissions\.deny: 34 rules$/m);
   assert.equal(e.read(e.cfg).strict, false);
   assert.deepEqual(e.read(e.settings), JSON.parse(simple));
   assert.match((await cli(e.io, 'setup', '--apply', '--strict', 'off')).stdout, /^nothing to change$/m);
