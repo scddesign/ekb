@@ -6,10 +6,11 @@ import { findProject } from '../project/discover.ts';
 import { knownProjects } from '../project/known.ts';
 import { EkbError } from '../repo/errors.ts';
 
-/** The global database, the cwd's project and every known project's: those that exist, without duplicates. */
+/** The cwd's project, every known project's and the global database: those that exist, without duplicates. The page
+ * opens the first, so the cwd's project is the default, or any project before global. */
 export function browsableDbs(cwd: string): string[] {
   const dbPath = (dir: string) => { try { return findProject(dir)?.dbPath; } catch { return undefined; } };
-  const all = [globalDbPath(), dbPath(cwd), ...knownProjects().map((p) => dbPath(p.root))];
+  const all = [dbPath(cwd), ...knownProjects().map((p) => dbPath(p.root)), globalDbPath()];
   return [...new Set(all.filter((f): f is string => !!f && fs.existsSync(f)))];
 }
 
@@ -28,7 +29,9 @@ function readDb(file: string) {
     const awaiting = reviewed ? "(review_required = 1 AND NOT (reviewed_by IS 'owner' AND reviewed_revision IS revision))" : '0';
     const entries = db.prepare(`SELECT ref, category, title, summary, body, status, severity, epistemic, tags,
       applies_paths, ext, updated_at, archived_at, ${awaiting} AS awaiting_review,
-      (${awaiting} OR status NOT IN (${SETTLED.map(() => '?').join(',')})) AS needs_action
+      (${awaiting} OR (status NOT IN (${SETTLED.map(() => '?').join(',')})
+        -- A confirmed known issue is a documented trap with its workaround, not unfinished work.
+        AND NOT (category = 'known_issue' AND status = 'confirmed'))) AS needs_action
       FROM entries ORDER BY updated_at DESC`).all(...SETTLED);
     return { file, meta, entries };
   } finally {
