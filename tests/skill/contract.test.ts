@@ -156,11 +156,16 @@ test('every EKB tool the skill names is in tools/list, and every argument it sho
   }
 });
 
-test('the agent\'s commands pass the owner guard and the others are blocked by it (spec 9.2; Review Focus 4)', () => {
+// Owner decision 2026-12-08: the guard blocks only review, setup, uninstall and restore --replace-live. The skill's
+// other owner commands (archive, gate override, ...) are the owner's by the skill's policy, not by the guard.
+const GUARDED = /^ekb (review|setup|uninstall)\b|--replace-live/;
+
+test('the agent\'s commands pass the owner guard and its owner commands are blocked by it (spec 9.2; Review Focus 4)', () => {
   const cmds = commands();
-  assert.ok(cmds.some((c) => c.agent) && cmds.some((c) => !c.agent));
+  assert.ok(cmds.some((c) => c.agent) && cmds.some((c) => GUARDED.test(c.line)));
   for (const root of ROOTS) {
     for (const c of cmds) {
+      if (!c.agent && !GUARDED.test(c.line)) continue;
       for (const mode of c.modes) {
         const line = fill(c.line, root);
         const reason = guardReason(line, root, mode);

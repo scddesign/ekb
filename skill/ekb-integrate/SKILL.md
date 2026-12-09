@@ -19,7 +19,7 @@ Act as the integration engineer for the current folder. Execute discovery, propo
 **How to call EKB:**
 
 - **MCP tools for everything.** `cwd` is the project root on every call. A global record: `scope: "global"` on `ekb_check` and `ekb_create`, a `global:<REF>` ref everywhere else.
-- **From a shell the agent runs only four commands:** `ekb --version`, `ekb health --json --cwd "<root>"` (before the tools are known to be connected), `ekb init` and `ekb component add`. Every other CLI command is the owner's and is written with `!`, for the owner to type, in either mode. In strict mode a guard hook blocks the rest; a blocked command is never reworded to get past it. Write paths in these commands out in full: the guard refuses a shell variable such as `$r`. To find the word in files, use the Grep tool, not a shell.
+- **From a shell the agent runs only four commands:** `ekb --version`, `ekb health --json --cwd "<root>"` (before the tools are known to be connected), `ekb init` and `ekb component add`. Every other CLI command is the owner's and is written with `!`, for the owner to type, in either mode. In strict mode a guard hook blocks an agent's `! ekb review`, `! ekb setup`, `! ekb uninstall` and `! ekb restore --replace-live`; a blocked command is never reworded to get past it.
 - **Nothing waits for approval.** A governed change succeeds and flags the record for review. `ekb_review` marks a record agent-reviewed; only `! ekb review <ref>` marks it owner-reviewed.
 - **Errors:** `DB_UNAVAILABLE` is reported and stops the run; `BUSY` is retried once; `STALE_REVISION` means read the record with `ekb_get` and reapply; `LIMIT` means split the record; a `VALIDATION` error that names a secret means remove the secret, never store it.
 

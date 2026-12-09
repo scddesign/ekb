@@ -349,7 +349,7 @@ The owner guard lets agents run these in a shell, in strict mode.
 
 ### Owner only (run with `!`)
 
-In strict mode the owner guard blocks agents from running any of these in a shell. It also blocks any subcommand it does not know.
+These are meant for you. In strict mode the owner guard blocks agents from running four of them in a shell: `review`, `setup`, `uninstall` and `restore --replace-live`. `review` is the only one that gives your authority (the owner-reviewed mark). The other three could switch the guard off or replace your data. The rest of this table is yours by convention: an agent has an MCP tool for each (`ekb_archive`, `ekb_gate_override`), and through it the change is recorded as the agent's.
 
 | Command | Purpose |
 |---|---|
@@ -362,11 +362,11 @@ In strict mode the owner guard blocks agents from running any of these in a shel
 | `ekb gate test --command <cmd> [--session <id>]` | Run the gate for a command. For your test runner. |
 | `ekb receipt check --session <id> (--suite <suite> \| --stage <stage>)` | Check a consultation receipt. For your test runner. |
 
-The guard also blocks `ekb hook ...`. Claude Code runs hooks itself, so you never type it.
+`ekb hook ...` is what Claude Code runs for hooks, so you never type it.
 
 In simple mode there is no guard. The commands in the owner table are still meant for you, not for agents. Type them with `!`.
 
-The guard has one exception for plain searches. In a single plain command that starts with `grep`, `cat`, `head`, `tail`, `less`, `ls`, `wc`, `diff`, `Get-Content` or `Select-String`, a bare `ekb` is a search word, so `grep -rn ekb src` runs. An owner subcommand right after it, as in `grep ekb review X`, is still blocked.
+The guard blocks a command that plainly runs the CLI (`ekb`, `ekb.cmd`, `node .../cli/main.js`, also inside `bash -c "..."`, `$(...)` or after `npx`, `xargs`) followed by one of the four. It never blocks a command just because it is hard to read, so globs, `$VAR`, pipes and quoting in ordinary commands pass. `--help` and `--version` only print, so `ekb setup --help` passes. The guard is a guardrail, not a security boundary: owner review is decided by the channel, and a determined agent could write to the database without naming the CLI at all.
 
 ## 11. The test gate
 

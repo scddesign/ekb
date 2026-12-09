@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { ensureProject } from '../../src/project/discover.ts';
 import { startBrowse } from '../../src/services/browse.ts';
 import { withContext } from '../../src/services/context.ts';
-import { createRecord, archiveRecord } from '../../src/services/records.ts';
+import { createRecord, archiveRecord, updateRecord } from '../../src/services/records.ts';
 import { sandbox } from '../helpers.ts';
 import { cli, fakeIo } from './helpers.ts';
 
@@ -31,6 +31,11 @@ test('browse serves every known project database read-only, archived entries inc
       createRecord(ctx, { category: 'lesson', title: 'Check the tunnel <first>', summary: 'Tunnel first' });
       const old = createRecord(ctx, { category: 'risk', title: 'Old risk here', summary: 's' });
       archiveRecord(ctx, { ref: old.ref, expectedRevision: old.revision, reason: 'gone' });
+      const adr = createRecord(ctx, { category: 'decision', title: 'Use SQLite for storage', summary: 'Chosen' });
+      updateRecord(ctx, { ref: adr.ref, expectedRevision: adr.revision, patch: {}, transitionTo: 'accepted', reason: 'agreed' });
+      const wf = createRecord(ctx, { category: 'debt', title: 'Leave the old exporter', summary: 'Not worth it' });
+      // open -> wont_fix flags the record for review: closed status, but still needs action until the owner reviews it.
+      updateRecord(ctx, { ref: wf.ref, expectedRevision: wf.revision, patch: {}, transitionTo: 'wont_fix', reason: 'skip' });
     });
 
     // Run from an unrelated folder: projects come from the known-projects list, both storage modes.
@@ -43,8 +48,13 @@ test('browse serves every known project database read-only, archived entries inc
       const proj = names.find((d) => d.meta.name === 'A');
       assert.ok(proj, JSON.stringify(dbs));
       assert.ok(names.some((d) => d.meta.name === 'B'));
-      assert.deepEqual(proj.entries.map((e: { title: string }) => e.title).sort(), ['Check the tunnel <first>', 'Old risk here']);
+      assert.deepEqual(proj.entries.map((e: { title: string }) => e.title).sort(),
+        ['Check the tunnel <first>', 'Leave the old exporter', 'Old risk here', 'Use SQLite for storage']);
       assert.ok(proj.entries.find((e: { title: string }) => e.title === 'Old risk here').archived_at);
+      // Grouping: open or awaiting review needs action; a settled status that nobody has to review does not.
+      const action = Object.fromEntries(proj.entries.map((e: { title: string; needs_action: number }) => [e.title, e.needs_action]));
+      assert.deepEqual(action, { 'Check the tunnel <first>': 1, 'Leave the old exporter': 1, 'Old risk here': 1,
+        'Use SQLite for storage': 0 });
 
       assert.match((await get(port, '/')).body, /<title>EKB brain<\/title>/);
       assert.equal((await get(port, '/api/db?i=99')).status, 404);
