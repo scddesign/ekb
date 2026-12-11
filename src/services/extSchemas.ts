@@ -86,6 +86,17 @@ export const EXT_SCHEMA_NAMES: Record<string, string> = {
   ...Object.fromEntries(OPEN_CATEGORIES.map((c) => [c, 'OpenExt'])),
 };
 
+/** The ext fields a category takes, for an error hint; undefined for the open categories. */
+export function extKeysFor(category: string): string[] | undefined {
+  const s = SCHEMAS[category]?.[1];
+  return s instanceof z.ZodObject ? Object.keys(s.shape) : undefined;
+}
+
+/** The ext fields of every category, for the MCP input schema: agents cannot see the zod schemas. */
+export const EXT_FIELDS_TEXT = `Category-specific fields; for these categories any other key fails: ${
+  Object.keys(SCHEMAS).map((c) => `${c}: ${extKeysFor(c)!.join(', ')}`).join('; ')
+}. ${OPEN_CATEGORIES.join(', ')}: any keys with string, string-array or boolean values.`;
+
 export function extSchemaFor(category: string): z.ZodType {
   return SCHEMAS[category]?.[1] ?? OPEN;
 }

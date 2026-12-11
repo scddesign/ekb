@@ -74,6 +74,18 @@ test('MCP contract: exactly the 15 tools, strict inputs with cwd required, short
   for (const w of ['ekb_context', 'ekb_check', 'data', 'DB_UNAVAILABLE', 'ekb_review', 'agent-reviewed', '! ekb review', 'not blocked', 'in strict mode a hook blocks it']) assert.ok(instructions.includes(w), w);
 }));
 
+test('ekb_create and ekb_update tell the agent each category\'s ext fields (owner 2026-12-08)', () => session(async (s) => {
+  const { tools } = await s.client.listTools();
+  for (const name of ['ekb_create', 'ekb_update']) {
+    const t = tools.find((x) => x.name === name)!;
+    const props = t.inputSchema.properties as Record<string, { description?: string; properties?: Record<string, { description?: string }> }>;
+    const text = name === 'ekb_create' ? props.ext!.description : props.patch!.properties!.ext!.description;
+    assert.match(text ?? '', /risk: likelihood, impact, .*acceptance_rationale, owner, approver, approval_date/, name);
+    assert.match(text ?? '', /decision: kind, context, decision, /, name);
+    assert.match(text ?? '', /any other key fails/, name);
+  }
+}));
+
 test('no approval vocabulary remains in src (design: approvals removed)', () => {
   const re = /APPROVAL_REQUIRED|ekb approve|ekb reject|cli-tty|TTY_REQUIRED|NOT_CONFIRMED|scriptApproved|human-only/;
   const root = fileURLToPath(new URL('../../src', import.meta.url));

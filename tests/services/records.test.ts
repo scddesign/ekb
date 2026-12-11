@@ -89,6 +89,16 @@ test('create validates ext per category', () => withProject((ctx) => {
   assert.deepEqual([r.ref, r.revision, r.scope, r.created], ['KI-1', 1, 'project', true]);
 }));
 
+test('an unknown ext key names the category\'s fields in the hint, on create and update (owner 2026-12-08)', () => withProject((ctx) => {
+  // The failing call from a real session: a risk recorded with keys only other categories have.
+  const hint = /risk ext takes: likelihood, impact, .*acceptance_rationale, owner, approver, approval_date/;
+  assert.throws(() => createRecord(ctx, { category: 'risk', title: 'Deferred CSP header', summary: 's',
+    ext: { decision: 'defer', decided_by: 'owner' } }), code('VALIDATION', hint));
+  const r = createRecord(ctx, { category: 'risk', title: 'Deferred CSP header', summary: 's' });
+  assert.throws(() => updateRecord(ctx, { ref: r.ref, expectedRevision: r.revision, patch: { ext: { decided_by: 'owner' } },
+    reason: 'r' }), code('VALIDATION', hint));
+}));
+
 test('create refuses secrets (spec 12)', () => withProject((ctx) => {
   assert.throws(() => createRecord(ctx, { ...ki, body: 'set password=hunter2 in .env' }), code('VALIDATION'));
   // Control characters are stripped before the scan, so they cannot split the word.

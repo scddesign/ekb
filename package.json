@@ -1,6 +1,6 @@
 {
   "name": "ekb",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "An engineering knowledge base for Claude Code: records, review, a test gate and backups, served over MCP.",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/scddesign/ekb.git" },

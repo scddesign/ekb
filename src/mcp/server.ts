@@ -11,6 +11,7 @@ import { FAILURE_CLASSES, listPreconditions, overrideGate, recordRun, RUN_KINDS,
 import { getRecord, listRecords, searchRecords } from '../services/read.ts';
 import { archiveRecord, createRecord, LINK_TYPES, linkRecords, patchFromWire, recordVerification, SEVERITIES, updateRecord } from '../services/records.ts';
 import { markReviewed, reviewLists } from '../services/review.ts';
+import { EXT_FIELDS_TEXT } from '../services/extSchemas.ts';
 import { CAPS } from '../services/validate.ts';
 import { INSTRUCTIONS } from './instructions.ts';
 import { fail, ok } from './tools.ts';
@@ -26,7 +27,7 @@ const cwd = s.regex(/^[^\0]*$/, 'cwd must not contain a NUL byte').describe('Abs
 const scope = z.enum(['project', 'global']).optional().describe('Default project.');
 const ref = s.describe('Entry ref such as KI-3; global:STD-3 addresses a global record.');
 const severity = z.enum(SEVERITIES).nullable();
-const ext = z.record(z.string(), z.unknown());
+const ext = z.record(z.string(), z.unknown()).describe(EXT_FIELDS_TEXT);
 const evidence = z.array(z.looseObject({ kind: s }));
 const expectedRevision = int.min(1);
 const reason = s;

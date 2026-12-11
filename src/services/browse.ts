@@ -89,11 +89,15 @@ const esc=(s)=>String(s??'').replace(/[&<>"]/g,(c)=>({'&':'&amp;','<':'&lt;','>'
 async function load(){
   data=await (await fetch('/api/db?i='+$('db').value)).json();
   if(data.error){$('list').textContent=data.error;data={entries:[]};return;}
-  const cats=[...new Set(data.entries.map((e)=>e.category))].sort();
-  $('cat').innerHTML='<option value="">all</option>'+cats.map((c)=>'<option>'+esc(c)+'</option>').join('');render();
+  const cats=[...new Set(data.entries.map((e)=>e.category))].sort(),keep=$('cat').value;
+  $('cat').innerHTML='<option value="">all</option>'+cats.map((c)=>'<option>'+esc(c)+'</option>').join('');
+  if(cats.includes(keep))$('cat').value=keep;render();
 }
 function render(){
   const q=$('q').value.toLowerCase(),cat=$('cat').value,arch=$('arch').checked;
+  // The view lives in the URL hash, so a refresh reopens the same database, category, search and archived toggle.
+  const sel=$('db').selectedOptions[0];
+  history.replaceState(null,'','#'+new URLSearchParams({db:sel?sel.textContent:'',cat,q:$('q').value,arch:arch?'1':''}));
   const rows=data.entries.filter((e)=>(arch||!e.archived_at)&&(!cat||e.category===cat)&&
     (!q||[e.ref,e.title,e.summary,e.body,e.tags].join(' ').toLowerCase().includes(q)));
   $('count').textContent=rows.length+' of '+data.entries.length;
@@ -110,6 +114,11 @@ function render(){
     return '<section><h2>'+esc(c)+' <span class="muted">'+todo.length+' need action, '+done.length+' done</span></h2>'+part(todo,'todo')+part(done,'done')+'</section>';
   }).join('')||'<p>No entries.</p>';
 }
-fetch('/api/dbs').then((r)=>r.json()).then((l)=>{$('db').innerHTML=l.map((d,i)=>'<option value="'+i+'">'+esc(d)+'</option>').join('');if(l.length)load();else $('list').textContent='No EKB databases found.';});
+const saved=new URLSearchParams(location.hash.slice(1));
+$('q').value=saved.get('q')??'';$('arch').checked=saved.get('arch')==='1';
+$('cat').innerHTML='<option value="">all</option><option>'+esc(saved.get('cat')??'')+'</option>';$('cat').value=saved.get('cat')??'';
+fetch('/api/dbs').then((r)=>r.json()).then((l)=>{$('db').innerHTML=l.map((d,i)=>'<option value="'+i+'">'+esc(d)+'</option>').join('');
+  const i=l.indexOf(saved.get('db'));if(i>=0)$('db').value=String(i);
+  if(l.length)load();else $('list').textContent='No EKB databases found.';});
 $('db').onchange=load;$('cat').onchange=render;$('arch').onchange=render;$('q').oninput=render;
 </script></body></html>`;

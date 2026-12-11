@@ -10,7 +10,7 @@ import { withTx } from '../repo/tx.ts';
 import type { Entry, EntryPatch, Evidence } from '../repo/types.ts';
 import { type Ctx, dbFor } from './context.ts';
 import { checkDuplicates, type CheckInput, fingerprintOf } from './dedup.ts';
-import { extSchemaFor } from './extSchemas.ts';
+import { extKeysFor, extSchemaFor } from './extSchemas.ts';
 import { fullRecord } from './read.ts';
 import { reassessOnLinkIn } from './reassess.ts';
 import { assertNotProjectPrivate, parseRef, resolveEntry, type Scope } from './refs.ts';
@@ -117,14 +117,18 @@ function assertLatestVerificationPassed(ref: string, evidence: { kind: string; [
   }
 }
 
-function parse<T extends z.ZodType>(schema: T, v: unknown, what: string): z.output<T> {
+function parse<T extends z.ZodType>(schema: T, v: unknown, what: string, hint?: string): z.output<T> {
   const r = schema.safeParse(v);
-  if (!r.success) throw new EkbError('VALIDATION', `invalid ${what}: ${z.prettifyError(r.error)}`, undefined, r.error.issues);
+  if (!r.success) throw new EkbError('VALIDATION', `invalid ${what}: ${z.prettifyError(r.error)}`, hint, r.error.issues);
   return r.data;
 }
 
-const parseExt = (category: string, ext: unknown): Record<string, unknown> =>
-  parse(extSchemaFor(category), ext, `${category} ext`) as Record<string, unknown>;
+// The hint names the fields, so an agent that guessed a key from another category can correct it instead of retrying.
+const parseExt = (category: string, ext: unknown): Record<string, unknown> => {
+  const keys = extKeysFor(category);
+  return parse(extSchemaFor(category), ext, `${category} ext`,
+    keys && `${category} ext takes: ${keys.join(', ')}`) as Record<string, unknown>;
+};
 
 const SAME = ['category', 'title', 'summary', 'body', 'severity', 'ext', 'tags', 'components', 'applies_paths',
   'applies_versions', 'evidence'];
