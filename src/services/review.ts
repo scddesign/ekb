@@ -44,6 +44,27 @@ export function reviewLists(ctx: Ctx): ReviewLists {
   return { unreviewed: items.filter((i) => i.state === 'unreviewed'), agent_reviewed: items.filter((i) => i.state === 'agent-reviewed') };
 }
 
+/** The tag that keeps a record proposed on purpose (0.2.4, spec 2026-12-13-proposed-records-design). */
+export const AWAITING_OWNER = 'awaiting-owner';
+
+/** Stranded: status proposed, not archived, without the awaiting-owner tag. A creation left half done. */
+const STRANDED_SQL = `SELECT ref, title FROM entries WHERE status = 'proposed' AND archived_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM json_each(entries.tags) WHERE value = '${AWAITING_OWNER}') ORDER BY rid`;
+
+/** Records left proposed without the awaiting-owner tag: the project database, then the global one, each when open. */
+export function strandedProposed(ctx: Ctx): { ref: string; title: string }[] {
+  const dbs: [Scope, DatabaseSync | null | undefined][] = [['project', ctx.project?.db], ['global', ctx.global]];
+  return dbs.flatMap(([scope, db]) => (db ? (db.prepare(STRANDED_SQL).all() as { ref: string; title: string }[])
+    .map((r) => ({ ref: displayRef(scope, r.ref), title: r.title })) : []));
+}
+
+/** The tool-result warning for a record a write leaves stranded, else undefined. */
+export function strandedWarning(e: Pick<Entry, 'ref' | 'status' | 'tags' | 'archivedAt'>, scope: Scope): string | undefined {
+  if (e.status !== 'proposed' || e.archivedAt || e.tags.includes(AWAITING_OWNER)) return undefined;
+  return `${displayRef(scope, e.ref)} is left proposed. If the owner has decided it, move it now with ekb_update transition_to `
+    + `(quote the owner's words in the reason); if it waits for the owner, add the tag ${AWAITING_OWNER}.`;
+}
+
 const MarkSchema = z.strictObject({
   refs: z.array(z.string().min(1).max(CAPS.str)).min(1).max(50).optional(),
   allAgentReviewed: z.boolean().optional(),

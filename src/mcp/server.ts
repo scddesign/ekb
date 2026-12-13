@@ -115,16 +115,18 @@ export function buildServer(): McpServer {
     (a) => run(a.cwd, (ctx) => checkDuplicates(ctx, defined({ category: a.category, title: a.title,
       symptomOrEvidence: a.symptom_or_evidence, components: a.components, files: a.files, cwe: a.cwe }), a.scope ?? 'project')));
 
-  tool('ekb_create', 'Use to record new knowledge after ekb_check; fails with DUPLICATE_CANDIDATES unless every strong candidate is acknowledged.',
+  tool('ekb_create', 'Use to record new knowledge after ekb_check; fails with DUPLICATE_CANDIDATES unless every strong candidate is acknowledged. A decision the owner already made: pass transition_to (e.g. accepted) and reason quoting the owner, so it is created and moved in one call.',
     z.strictObject({ cwd, scope, category: s, title: s, summary: s, body: z.string().optional(), severity: severity.optional(),
       epistemic: z.enum(['observation', 'inference', 'recommendation']).optional(), source_key: s.optional(),
       legacy_ref: s.optional(), source: s.optional(), ext, tags: strs.optional(), components: strs.optional(),
       applies_paths: strs.optional(), applies_versions: s.nullable().optional(), evidence: evidence.optional(),
-      acknowledge_candidates: z.array(z.strictObject({ ref: s, reason })).optional() }),
+      acknowledge_candidates: z.array(z.strictObject({ ref: s, reason })).optional(), transition_to: s.optional(),
+      reason: reason.optional() }),
     (a) => run(a.cwd, (ctx) => createRecord(ctx, defined({ category: a.category, title: a.title, summary: a.summary,
       body: a.body, severity: a.severity, epistemic: a.epistemic, sourceKey: a.source_key, legacyRef: a.legacy_ref,
       source: a.source, ext: a.ext, tags: a.tags, components: a.components, appliesPaths: a.applies_paths,
-      appliesVersions: a.applies_versions, evidence: a.evidence, acknowledgeCandidates: a.acknowledge_candidates }),
+      appliesVersions: a.applies_versions, evidence: a.evidence, acknowledgeCandidates: a.acknowledge_candidates,
+      transitionTo: a.transition_to, reason: a.reason }),
     a.scope ?? 'project')));
 
   // T8d: the patch holds only editable fields; status moves through transition_to, and nothing here can approve.

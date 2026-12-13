@@ -498,3 +498,14 @@ test('MCP output stays under the client\'s spill threshold, text and structuredC
     assert.ok(r.text.length + JSON.stringify(r.sc).length <= 48_000, `${label}: text+sc ${r.text.length + JSON.stringify(r.sc).length}`);
   }
 }));
+
+test('ekb_create takes transition_to and reason, and a record left proposed comes back with a warning (0.2.4)', () => session(async (s) => {
+  const cwd = s.project('proposed').dir;
+  const adr = { cwd, category: 'decision', title: 'Keep the import limit at three', summary: 'Owner 2026-12-12: keep it', ext: {} };
+  const one = await s.call('ekb_create', { ...adr, transition_to: 'accepted', reason: 'owner 2026-12-12: "keep the 3"' });
+  assert.equal(one.isError, undefined, one.text);
+  assert.deepEqual([one.sc.status, one.sc.revision, one.sc.warning], ['accepted', 2, undefined]);
+  const left = await s.call('ekb_create', { ...adr, title: 'Retention for planning metrics stays thirty days' });
+  assert.equal(left.sc.status, 'proposed');
+  assert.match(String(left.sc.warning), /awaiting-owner/);
+}));

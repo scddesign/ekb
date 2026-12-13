@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { buildContext, DROPPED } from '../retrieval/context.ts';
 import { ROLE_WEIGHTS, roleFor } from '../retrieval/roles.ts';
 import type { Ctx } from './context.ts';
-import { shortTitle } from './review.ts';
+import { shortTitle, strandedProposed } from './review.ts';
 
 const BUDGET = 1_500;
 const REF_MAX = 8;
@@ -25,10 +25,13 @@ export function statusLine(ctx: Ctx, dueCount: number): string | null {
   const pcs = (db.prepare(`SELECT ref FROM entries WHERE category = 'test_precondition' AND status = 'active' AND archived_at IS NULL
       AND json_extract(ext, '$.blocking') = 1`).all() as { ref: string }[]).map((r) => r.ref)
     .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-  if (!blockers && !dueCount && !pcs.length) return null;
-  const named = pcs.length > REF_MAX ? `${pcs.slice(0, REF_MAX).join(', ')} and ${pcs.length - REF_MAX} more` : pcs.join(', ');
+  // 0.2.4: records left proposed without awaiting-owner, refs only; project database only, like the rest of the line.
+  const left = strandedProposed(ctx).map((r) => r.ref).filter((r) => !r.startsWith('global:'));
+  if (!blockers && !dueCount && !pcs.length && !left.length) return null;
+  const refs = (xs: string[]): string => (xs.length > REF_MAX ? `${xs.slice(0, REF_MAX).join(', ')} and ${xs.length - REF_MAX} more` : xs.join(', '));
   return `EKB project ${loc.marker.id}. Open critical or high issues: ${blockers}. Risks due for review: ${dueCount}. `
-    + `Blocking preconditions: ${pcs.length}${pcs.length ? ` (${named})` : ''}.`;
+    + `Blocking preconditions: ${pcs.length}${pcs.length ? ` (${refs(pcs)})` : ''}.`
+    + (left.length ? ` Left proposed without awaiting-owner: ${left.length} (${refs(left)}).` : '');
 }
 
 type Recent = { ref: string; title: string; status: string; updated_at: string };

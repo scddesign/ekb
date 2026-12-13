@@ -13,7 +13,8 @@ import { checkDuplicates, type CheckInput, fingerprintOf } from './dedup.ts';
 import { extKeysFor, extSchemaFor } from './extSchemas.ts';
 import { fullRecord } from './read.ts';
 import { reassessOnLinkIn } from './reassess.ts';
-import { assertNotProjectPrivate, parseRef, resolveEntry, type Scope } from './refs.ts';
+import { assertNotProjectPrivate, displayRef, parseRef, resolveEntry, type Scope } from './refs.ts';
+import { strandedWarning } from './review.ts';
 import { assertNoSecrets, CAPS, cleanText } from './validate.ts';
 
 const str = z.string().max(CAPS.str);
@@ -54,7 +55,10 @@ const CreateSchema = z.strictObject({
   evidence: FIELDS.evidence.optional(),
   acknowledgeCandidates: z.array(z.strictObject({ ref: str, reason: z.string().trim().min(1).max(CAPS.reason) }))
     .max(CAPS.evidenceItems).optional(),
-});
+  // 0.2.4: create and move to this status in one transaction (a decision the owner already made).
+  transitionTo: str.optional(),
+  reason: z.string().min(1).max(CAPS.reason).optional(),
+}).refine((c) => c.transitionTo === undefined || c.reason !== undefined, 'reason is required with transitionTo');
 export type CreateInput = z.input<typeof CreateSchema>;
 
 /** A string Date can parse into a year the review_due column accepts (four digits). */
@@ -179,14 +183,14 @@ function assertReadable(db: DatabaseSync, id: string, scope: Scope): void {
   }
 }
 
-export function createRecord(ctx: Ctx, input: CreateInput, scope: Scope = 'project'):
-  { id: string; ref: string; revision: number; scope: Scope; created: boolean } {
+type Created = { id: string; ref: string; revision: number; scope: Scope; created: boolean; status: string; warning?: string };
+
+export function createRecord(ctx: Ctx, input: CreateInput, scope: Scope = 'project'): Created {
   return withTx(dbFor(ctx, scope), () => createRecordIn(ctx, input, scope));
 }
 
 /** createRecord's body: needs the caller's transaction. */
-export function createRecordIn(ctx: Ctx, input: CreateInput, scope: Scope = 'project'):
-  { id: string; ref: string; revision: number; scope: Scope; created: boolean } {
+export function createRecordIn(ctx: Ctx, input: CreateInput, scope: Scope = 'project'): Created {
   const db = dbFor(ctx, scope);
   const raw = cleanText(input);
   // P3: the source_key decides first, before any other check.
@@ -198,12 +202,12 @@ export function createRecordIn(ctx: Ctx, input: CreateInput, scope: Scope = 'pro
           'use a new source_key, or update the existing entry');
       }
       const e = getEntry(db, hit.id)!;
-      return { id: e.id, ref: e.ref, revision: e.revision, scope, created: false };
+      return { id: e.id, ref: e.ref, revision: e.revision, scope, created: false, status: e.status };
     }
   }
   const data = parse(CreateSchema, raw, 'record');
   const ext = parseExt(data.category, data.ext ?? {});
-  const { acknowledgeCandidates: acks, ...full } = { ...data, ext };
+  const { acknowledgeCandidates: acks, transitionTo, reason: why, ...full } = { ...data, ext };
   assertNoForgedVerification(full.evidence);
   assertNoSecrets(data);
   assertNotProjectPrivate(ctx, scope, [data]);
@@ -233,7 +237,13 @@ export function createRecordIn(ctx: Ctx, input: CreateInput, scope: Scope = 'pro
     addLinkIn(db, { fromId: e.id, toId: risk.id, type: 'relates_to', actor: ctx.actor }, ctx.channel);
     reassessOnLinkIn(db, risk, e, ctx.actor, ctx.channel);
   }
-  return { id: e.id, ref: e.ref, revision: e.revision, scope, created: true };
+  // 0.2.4: the transition runs with every ekb_update check; a refusal rolls the creation back too.
+  if (transitionTo !== undefined) {
+    updateRecordIn(ctx, { ref: displayRef(scope, e.ref), expectedRevision: 1, patch: {}, transitionTo, reason: why! });
+  }
+  const now = getEntry(db, e.id)!;
+  return { id: now.id, ref: now.ref, revision: now.revision, scope, created: true, status: now.status,
+    ...withWarning(now, scope) };
 }
 
 type PreparedUpdate = { db: DatabaseSync; scope: Scope; row: Entry; expectedRevision: number; reason: string; patch: EntryPatch };
@@ -285,15 +295,21 @@ function prepareUpdate(ctx: Ctx, args: { ref: string; expectedRevision: number; 
     patch: { ...patch, evidence: patch.evidence as Evidence[] | undefined, status: u.transitionTo, supersededBy: superseder } };
 }
 
+/** The warning field for a record a write leaves stranded (0.2.4), or nothing. */
+const withWarning = (e: Entry, scope: Scope): { warning?: string } => {
+  const warning = strandedWarning(e, scope);
+  return warning === undefined ? {} : { warning };
+};
+
 export function updateRecord(ctx: Ctx, args: { ref: string; expectedRevision: number; patch: RecordPatch;
-  transitionTo?: string; reason: string }): { revision: number; status: string } {
+  transitionTo?: string; reason: string }): { revision: number; status: string; warning?: string } {
   const db = dbFor(ctx, parseRef(cleanText(args)?.ref).scope);
   return withTx(db, () => updateRecordIn(ctx, args));
 }
 
 /** updateRecord's body: needs the caller's transaction. */
 export function updateRecordIn(ctx: Ctx, args: { ref: string; expectedRevision: number; patch: RecordPatch;
-  transitionTo?: string; reason: string }): { revision: number; status: string } {
+  transitionTo?: string; reason: string }): { revision: number; status: string; warning?: string } {
   const { scope, db, row, expectedRevision, reason, patch } = prepareUpdate(ctx, args);
   const e = updateEntryIn(db, row.id, expectedRevision, patch, ctx.actor, reason, ctx.channel);
   assertReadable(db, e.id, scope);
@@ -304,7 +320,7 @@ export function updateRecordIn(ctx: Ctx, args: { ref: string; expectedRevision: 
     reassessOnLinkIn(db, e, e, ctx.actor, ctx.channel);
   }
   const now = getEntry(db, e.id)!;
-  return { revision: now.revision, status: now.status };
+  return { revision: now.revision, status: now.status, ...withWarning(now, scope) };
 }
 
 export function archiveRecord(ctx: Ctx, args: { ref: string; expectedRevision: number; reason: string }): { ok: true } {

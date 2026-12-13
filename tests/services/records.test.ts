@@ -458,3 +458,38 @@ test('M7: supersededBy goes through parseRef; a global ref is VALIDATION, not NO
   updateRecord(ctx, { ref: a.ref, expectedRevision: 1, patch: { supersededBy: ` ${b.ref}` }, reason: 'r' });
   assert.equal(getEntry(ctx.project!.db, a.ref)!.supersededBy, getEntry(ctx.project!.db, b.ref)!.id);
 }, { global: true }));
+
+// 0.2.4: a decision the owner already made is recorded in one call (spec 2026-12-13-proposed-records-design).
+const adr = { category: 'decision', title: 'Keep the import limit at three', summary: 'Owner 2026-12-12: keep it' };
+
+test('create with transitionTo records and transitions in one call, keeping revision 1 at the initial status', () => withProject((ctx) => {
+  const r = createRecord(ctx, { ...adr, transitionTo: 'accepted', reason: 'owner 2026-12-12: "keep the 3"' });
+  assert.deepEqual([r.created, r.status, r.revision], [true, 'accepted', 2]);
+  assert.equal(r.warning, undefined);
+  const full = getRecord(ctx, { ref: r.ref, history: true }) as { revisions: { revision: number; status: string }[] };
+  assert.deepEqual(full.revisions.map((x) => [x.revision, x.status]), [[1, 'proposed'], [2, 'accepted']]);
+}));
+
+test('create with an illegal transitionTo or without a reason creates nothing', () => withProject((ctx) => {
+  assert.throws(() => createRecord(ctx, { ...adr, transitionTo: 'superseded', reason: 'r' }), code('INVALID_TRANSITION'));
+  assert.throws(() => createRecord(ctx, { ...adr, transitionTo: 'accepted' }), code('VALIDATION'));
+  assert.equal(getEntry(ctx.project!.db, 'ADR-1'), null);
+}));
+
+test('a source_key replay with transitionTo returns the existing record unchanged', () => withProject((ctx) => {
+  const a = createRecord(ctx, { ...adr, sourceKey: 'k1' });
+  const b = createRecord(ctx, { ...adr, sourceKey: 'k1', transitionTo: 'accepted', reason: 'r' });
+  assert.deepEqual([b.created, b.ref, b.status], [false, a.ref, 'proposed']);
+}));
+
+test('create and update warn when they leave a record proposed without the awaiting-owner tag', () => withProject((ctx) => {
+  const a = createRecord(ctx, adr);
+  assert.match(a.warning ?? '', new RegExp(`${a.ref}.*awaiting-owner`, 's'));
+  const t = createRecord(ctx, { ...adr, title: 'Waiting for the owner on purpose', tags: ['awaiting-owner'] });
+  assert.equal(t.warning, undefined);
+  const u = updateRecord(ctx, { ref: a.ref, expectedRevision: 1, patch: { summary: 'still open' }, reason: 'edit' });
+  assert.match(u.warning ?? '', /awaiting-owner/);
+  const v = updateRecord(ctx, { ref: a.ref, expectedRevision: u.revision, patch: {}, transitionTo: 'accepted', reason: 'owner said yes' });
+  assert.equal(v.warning, undefined);
+  assert.equal(createRecord(ctx, ki).warning, undefined); // a known issue starts open, not proposed
+}));

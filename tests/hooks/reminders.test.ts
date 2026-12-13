@@ -515,3 +515,31 @@ test('SessionStart tells the owner when a newer release is known (owner 2026-12-
   assert.equal(r.code, 0, r.err);
   assert.match(JSON.parse(r.out).systemMessage, /^EKB 999\.0\.0 is available \(this is \d+\.\d+\.\d+\)\. Update: npm install -g https:\/\/github\.com\/scddesign\/ekb\/releases\/download\/v999\.0\.0\/ekb-999\.0\.0\.tgz/m);
 }));
+
+// 0.2.4: a record left proposed without awaiting-owner is named at every stop, with or without stop_reminder.
+const stranded = (ctx: Ctx): string => createRecord(ctx, { category: 'decision', title: fresh(), summary: 's' }).ref;
+
+test('Stop names records left proposed without awaiting-owner, opt-in or not, and never blocks', () => project((dir, ctx) => {
+  assert.deepEqual(run(STOP, { ...stopIn, cwd: dir }).out, '');
+  const ref = stranded(ctx);
+  for (const input of [stopIn, subStopIn]) {
+    const r = run(STOP, { ...input, cwd: dir });
+    assert.equal(r.code, 0, r.err);
+    const j = JSON.parse(r.out);
+    assert.equal('decision' in j, false);
+    assert.equal(j.hookSpecificOutput.hookEventName, input.hook_event_name);
+    assert.match(j.hookSpecificOutput.additionalContext, new RegExp(`${ref}.*awaiting-owner`, 's'));
+    assert.ok(j.hookSpecificOutput.additionalContext.length <= 500);
+  }
+  assert.deepEqual(run(STOP, { ...stopIn, cwd: dir, stop_hook_active: true }).out, '');
+  optIn(dir);
+  const both = JSON.parse(run(STOP, { ...stopIn, cwd: dir }).out).hookSpecificOutput.additionalContext;
+  assert.ok(both.includes(ref) && both.includes('record what should outlast this session'), both);
+}));
+
+test('Stop stays within 500 characters with many records left proposed', () => project((dir, ctx) => {
+  for (let i = 0; i < 60; i++) stranded(ctx);
+  const r = run(STOP, { ...stopIn, cwd: dir });
+  assert.equal(r.code, 0, r.err);
+  assert.ok(JSON.parse(r.out).hookSpecificOutput.additionalContext.length <= 500);
+}));

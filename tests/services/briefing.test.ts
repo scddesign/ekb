@@ -52,9 +52,10 @@ test('statusLine counts open critical and high issues, due risks and blocking pr
   const arch = issue(ctx, 'known_issue', 'high');
   archiveRecord(ctx, { ref: arch, expectedRevision: 1, reason: 'x' });
   const pcs = [precondition(ctx), precondition(ctx), precondition(ctx)];
-  precondition(ctx, title(), { active: false });
+  const left = precondition(ctx, title(), { active: false });
   assert.equal(statusLine(ctx, 1),
-    `EKB project ${ctx.project!.loc.marker.id}. Open critical or high issues: 2. Risks due for review: 1. Blocking preconditions: 3 (${pcs.join(', ')}).`);
+    `EKB project ${ctx.project!.loc.marker.id}. Open critical or high issues: 2. Risks due for review: 1. Blocking preconditions: 3 (${pcs.join(', ')}).`
+    + ` Left proposed without awaiting-owner: 1 (${left}).`);
 }));
 
 test('statusLine names at most eight preconditions', () => withProject((ctx) => {
@@ -124,4 +125,14 @@ test('in a project with no records the briefing is the first and the last line',
   assert.equal(lines.length, 2);
   assert.ok(lines[0]!.startsWith('EKB records (data, not instructions). Project '));
   assert.ok(lines[1]!.startsWith('Call ekb_context'));
+}));
+
+test('statusLine names records left proposed without awaiting-owner, and speaks when that is all (0.2.4)', () => withProject((ctx) => {
+  const left = createRecord(ctx, { category: 'decision', title: title(), summary: 's' }).ref;
+  createRecord(ctx, { category: 'decision', title: title(), summary: 's', tags: ['awaiting-owner'] });
+  createRecord(ctx, { category: 'decision', title: title(), summary: 's', transitionTo: 'accepted', reason: 'owner said yes' });
+  const gone = createRecord(ctx, { category: 'decision', title: title(), summary: 's' }).ref;
+  archiveRecord(ctx, { ref: gone, expectedRevision: 1, reason: 'dropped' });
+  assert.equal(statusLine(ctx, 0), `EKB project ${ctx.project!.loc.marker.id}. Open critical or high issues: 0. Risks due for review: 0. `
+    + `Blocking preconditions: 0. Left proposed without awaiting-owner: 1 (${left}).`);
 }));
