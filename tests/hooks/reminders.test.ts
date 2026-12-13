@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { openGlobalDb } from '../../src/db/open.ts';
+import { unrecordedOwnerAsk } from '../../src/hooks/owner-ask.ts';
 import { isShipCommand } from '../../src/hooks/ship.ts';
 import { initProject } from '../../src/project/discover.ts';
 import { listAudit } from '../../src/repo/audit.ts';
@@ -542,4 +543,39 @@ test('Stop stays within 500 characters with many records left proposed', () => p
   const r = run(STOP, { ...stopIn, cwd: dir });
   assert.equal(r.code, 0, r.err);
   assert.ok(JSON.parse(r.out).hookSpecificOutput.additionalContext.length <= 500);
+}));
+
+// 0.2.5: a final message that asks the owner something names the record that tracks it.
+test('unrecordedOwnerAsk flags an ask with no ref in its paragraph, and only that', () => {
+  const yes = [
+    '3. **Decide on "Erase my data" for the last admin.** It is left as is until you decide.',
+    'This one is your call.',
+    'It needs the owner\'s approval before production.',
+    'Paragraph one cites ADR-111.\n\nThis other one is your decision.',
+  ];
+  for (const t of yes) assert.equal(unrecordedOwnerAsk(t), true, t);
+  const no = [
+    '3. **Decide on erase-my-data (ADR-111)** for the last admin.',
+    'Your call: see OI-5.', 'Waiting for the owner on global:STD-3.',
+    'All tests passed and the branch is merged.', '', null, 42,
+  ];
+  for (const t of no) assert.equal(unrecordedOwnerAsk(t), false, String(t));
+});
+
+test('Stop flags a final message that asks the owner without a ref, never blocks, and fits with the other texts', () => project((dir, ctx) => {
+  const ask = 'Done. Decide on the erase rule for the last admin.';
+  assert.deepEqual(run(STOP, { ...stopIn, cwd: dir, last_assistant_message: 'Done. Recorded as ADR-1; decide on it when ready.' }).out, '');
+  for (const input of [stopIn, subStopIn]) {
+    const r = run(STOP, { ...input, cwd: dir, last_assistant_message: ask });
+    assert.equal(r.code, 0, r.err);
+    const j = JSON.parse(r.out);
+    assert.equal('decision' in j, false);
+    assert.match(j.hookSpecificOutput.additionalContext, /asks the owner something but cites no record/);
+  }
+  assert.deepEqual(run(STOP, { ...stopIn, cwd: dir, last_assistant_message: ask, stop_hook_active: true }).out, '');
+  for (let i = 0; i < 60; i++) stranded(ctx);
+  optIn(dir);
+  const all = JSON.parse(run(STOP, { ...stopIn, cwd: dir, last_assistant_message: ask }).out).hookSpecificOutput.additionalContext;
+  assert.ok(all.length <= 500, String(all.length));
+  assert.ok(all.includes('cites no record') && all.includes('awaiting-owner'), all);
 }));
