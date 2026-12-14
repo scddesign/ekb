@@ -5,7 +5,7 @@ import { openGlobalDb } from '../db/open.ts';
 import { globalDbPath, profileDir } from '../db/paths.ts';
 import { EkbError } from '../repo/errors.ts';
 import { readMachineConfig } from '../services/context.ts';
-import { claudeBackupDir, claudePaths, DENY, RETIRED_DENY, entryPoint, HOOK_EVENTS, type HookEvent, hooks, MCP_ADD, NOTE, ownHook, PREVIOUS_NOTES, SKILLS, skillPaths, skillState, userMcp } from './claude.ts';
+import { claudeBackupDir, claudePaths, DENY, RETIRED_DENY, entryPoint, HOOK_EVENTS, type HookEvent, hooks, MCP_ADD, NOTE, ownHook, PREVIOUS_NOTES, SKILLS, skillPaths, skillState, userMcp, handoverSkills, HANDOVER_POINTER } from './claude.ts';
 import { strictMode } from './strict.ts';
 import { arrayAt, blockOf, type Change, isObject, objectAt, type Plan, readJsonFile, keepCopy, prune, refuseLink, saveJsonFile, withBlock, writeAtomic } from './files.ts';
 
@@ -143,6 +143,16 @@ export function planSetup(o: { global?: 'on' | 'off'; strict?: 'on' | 'off'; ski
       changes.push({ action: state === 'stale' ? 'replace' : 'add', target: file, what });
       writes.push(() => writeAtomic(file, fs.readFileSync(source, 'utf8')));
     }
+  }
+  // Owner 2026-12-14: a handover skill of the user's own is never replaced; it gets a section pointing to /ekb-handover.
+  if (!o.skip.includes('skill')) for (const file of handoverSkills()) {
+    const text = fs.readFileSync(file, 'utf8');
+    const cur = blockOf(text);
+    if (cur === null) {
+      kept.push({ file, index: changes.length });
+      changes.push({ action: 'add', target: file, what: 'a section pointing to /ekb-handover' });
+      writes.push(() => writeAtomic(file, withBlock(text, HANDOVER_POINTER)));
+    } else if (cur !== HANDOVER_POINTER) changes.push({ action: 'left alone', target: file, what: 'the EKB section holds other text' });
   }
 
   // 6. The user-scope MCP server, last: the files are written even when claude is missing.

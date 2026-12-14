@@ -5,7 +5,8 @@
 import fs from 'node:fs';
 
 const REMINDER =
-  'EKB: before you finish, record what should outlast this session: a finding or a lesson with ekb_create (after ekb_check), or a handoff (category handoff) for unfinished work. If there is nothing to record, stop.';
+  'EKB: before you finish, record what should outlast this session: a finding or a lesson with ekb_create (after ekb_check), or a handoff (/ekb-handover) for unfinished work. Keep one open handoff: fold what is not done from every open or '
+  + 'in_progress handoff into the new one, then supersede and archive the old ones. If there is nothing to record, stop.';
 const UNRECORDED_ASK =
   'EKB: your reply asks the owner something but cites no record. Record it first (a decision left proposed, tagged '
   + 'awaiting-owner, or an open_issue) and cite its ref where you ask.';

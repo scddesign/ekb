@@ -55,7 +55,7 @@ Setup prints one line per change: the action (`add`, `replace`, `remove`, `creat
 | Global database | Creates `global.db` when the global knowledge base is on. | `--global off` |
 | Hooks | Adds hook groups to `~/.claude/settings.json`. Each runs the installed `dist/cli/main.js` by absolute path. In strict mode it also adds 34 deny rules (review, restore --replace-live, uninstall, setup) and removes the archive and gate override rules EKB 0.1 added. | `--skip hooks` |
 | CLAUDE.md note | Adds a short EKB section to `~/.claude/CLAUDE.md`. | `--skip note` |
-| Skills | Copies `/ekb-integrate` and `/ekb-browse` to `~/.claude/skills/<name>/SKILL.md`. | `--skip skill` |
+| Skills | Copies `/ekb-integrate`, `/ekb-browse` and `/ekb-handover` to `~/.claude/skills/<name>/SKILL.md`. A handover skill of your own (folder or name says handover or handoff) is never replaced: it gets a marked section pointing to `/ekb-handover` for EKB projects, which uninstall takes out. | `--skip skill` |
 | MCP server | Runs `claude mcp add --scope user ekb -- ekb-mcp`. One registration serves every folder. | `--skip mcp` |
 
 Before setup changes an existing `settings.json`, `CLAUDE.md` or `SKILL.md`, it keeps a copy of the old file. See section 12.
@@ -184,7 +184,7 @@ You do not call the tools yourself. You ask Claude in plain words, and the CLAUD
 | "KI-3 is fixed. Verify it and record the result." | `ekb_record_verification`, then it becomes verified |
 | "What must be true before I run the integration tests?" | `ekb_preconditions` |
 | "Record that the unit run passed." | `ekb_record_run` |
-| "Write a handoff for tomorrow." | `ekb_check`, then `ekb_create` in category `handoff` |
+| "Write a handoff for tomorrow." | `/ekb-handover`: folds every open handoff into one new handoff, then supersedes and archives the old ones |
 | "What are the open handoffs?" | `ekb_list` |
 | "Find everything about the payment queue." | `ekb_search` |
 | "Show the history of RISK-2." | `ekb_get` with `history` |
@@ -519,7 +519,7 @@ The profile folder is `%LOCALAPPDATA%\ekb`. Set `EKB_HOME` to use another folder
 | Vault from `uninstall --project` | `<project>\docs\kb\` by default |
 | Claude settings, hooks, deny rules | `~\.claude\settings.json` |
 | Claude global note | `~\.claude\CLAUDE.md` |
-| Skills | `~\.claude\skills\ekb-integrate\` and `~\.claude\skills\ekb-browse\` |
+| Skills | `~\.claude\skills\ekb-integrate\`, `~\.claude\skills\ekb-browse\` and `~\.claude\skills\ekb-handover\` |
 | MCP registration | user scope in `~\.claude.json` |
 
 With `CLAUDE_CONFIG_DIR` set, the Claude files above live in that folder.

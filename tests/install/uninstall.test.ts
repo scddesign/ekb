@@ -137,6 +137,32 @@ test('setup and init, then uninstall and uninstall --project, give back every fi
   assert.equal(fs.readFileSync(e.projMd, 'utf8'), PROJ_MD);
 }));
 
+test('a handover skill of the user\'s own gets a pointer to /ekb-handover, never replaced, and uninstall takes it out (owner 2026-12-14)', () => inUninstall(async (e) => {
+  const skills = claudePaths().skills;
+  const mine = path.join(skills, 'handover', 'SKILL.md');
+  const byName = path.join(skills, 'wrap', 'SKILL.md');
+  const other = path.join(skills, 'deploy', 'SKILL.md');
+  const own = { [mine]: '---\nname: handover\ndescription: my wrap-up\n---\n\n# Handover\nmy steps\n',
+    [byName]: '---\r\nname: session-handoff\r\n---\r\nmine', [other]: '---\nname: deploy\n---\nhandover mentioned in the body\n' };
+  for (const [f, t] of Object.entries(own)) write(f, t);
+  const dry = await cli(e.io, 'setup');
+  assert.match(dry.stdout, /^add {2}.*handover[\\/]SKILL\.md {2}a section pointing to \/ekb-handover$/m);
+  ok(await cli(e.io, 'setup', '--apply'), 'setup');
+  for (const f of [mine, byName]) {
+    const text = fs.readFileSync(f, 'utf8');
+    assert.ok(text.startsWith(own[f]!), f);
+    assert.match(text, /use the \/ekb-handover skill instead/);
+  }
+  assert.equal(fs.readFileSync(other, 'utf8'), own[other]);
+  assert.ok(fs.existsSync(skillPaths(e.io.packageRoot, 'ekb-handover').file));
+  assert.doesNotMatch(fs.readFileSync(skillPaths(e.io.packageRoot, 'ekb-handover').file, 'utf8'), /<!-- ekb:begin -->/);
+  assert.match((await cli(e.io, 'setup', '--apply')).stdout, /nothing to change/);
+  const un = await cli(e.io, 'uninstall');
+  assert.match(un.stdout, /^remove {2}.*handover[\\/]SKILL\.md {2}the section pointing to \/ekb-handover$/m);
+  ok(await cli(e.io, 'uninstall', '--apply'), 'uninstall');
+  for (const [f, t] of Object.entries(own)) assert.equal(fs.readFileSync(f, 'utf8'), t, f);
+}));
+
 test('the same from nothing (spec 9.1 acceptance)', () => inUninstall(async (e) => {
   ok(await cli(e.io, 'setup', '--apply'), 'setup');
   ok(await e.inProj('init'), 'init');
@@ -236,6 +262,7 @@ test('uninstall lists each change and makes none without --apply (spec 9.1)', ()
     /^remove {2}.*settings\.json {2}permissions\.deny: 34 rules$/m, /^remove {2}.*CLAUDE\.md {2}the EKB section$/m,
     /^remove {2}.*skills[\\/]ekb-integrate[\\/]SKILL\.md {2}the \/ekb-integrate skill$/m,
     /^remove {2}.*skills[\\/]ekb-browse[\\/]SKILL\.md {2}the \/ekb-browse skill$/m,
+    /^remove {2}.*skills[\\/]ekb-handover[\\/]SKILL\.md {2}the \/ekb-handover skill$/m,
     /^run {2}claude {2}mcp remove --scope user ekb$/m]) assert.match(r.stdout, re);
   assert.match(r.stdout, /\nnot applied: run ekb uninstall --apply\n$/);
   assert.deepEqual(e.bytes(), was);

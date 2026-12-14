@@ -440,11 +440,14 @@ test('setup installs the /ekb-integrate skill (owner decision 1)', () => inSetup
   const dry = await cli(e.io, 'setup');
   assert.match(dry.stdout, /^add {2}.*skills[\\/]ekb-integrate[\\/]SKILL\.md {2}the \/ekb-integrate skill$/m);
   assert.match(dry.stdout, /^add {2}.*skills[\\/]ekb-browse[\\/]SKILL\.md {2}the \/ekb-browse skill$/m);
+  assert.match(dry.stdout, /^add {2}.*skills[\\/]ekb-handover[\\/]SKILL\.md {2}the \/ekb-handover skill$/m);
   assert.equal(fs.existsSync(e.skill), false);
   assert.equal((await cli(e.io, 'setup', '--apply')).code, 0);
   assert.deepEqual(fs.readFileSync(e.skill), fs.readFileSync(SKILL_SOURCE));
-  const browse = skillPaths(e.io.packageRoot, 'ekb-browse');
-  assert.deepEqual(fs.readFileSync(browse.file), fs.readFileSync(browse.source));
+  for (const name of ['ekb-browse', 'ekb-handover'] as const) {
+    const s = skillPaths(e.io.packageRoot, name);
+    assert.deepEqual(fs.readFileSync(s.file), fs.readFileSync(s.source));
+  }
   assert.match((await cli(e.io, 'setup', '--apply')).stdout, /nothing to change/);
 }));
 

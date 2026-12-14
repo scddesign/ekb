@@ -22,13 +22,38 @@ export function claudePaths(): { settings: string; claudeMd: string; claudeJson:
 }
 
 /** The skills setup installs, each from skill/<name>/SKILL.md in the package. */
-export const SKILLS = ['ekb-integrate', 'ekb-browse'] as const;
+export const SKILLS = ['ekb-integrate', 'ekb-browse', 'ekb-handover'] as const;
 export type SkillName = (typeof SKILLS)[number];
 
 /** Plan ruling 3: the packaged skill file, the folder it is installed in, and the installed file. */
 export function skillPaths(packageRoot: string, name: SkillName = 'ekb-integrate'): { source: string; dir: string; file: string } {
   const dir = path.join(claudePaths().skills, name);
   return { source: path.join(packageRoot, 'skill', name, 'SKILL.md'), dir, file: path.join(dir, 'SKILL.md') };
+}
+
+/** The section setup adds to a handover skill of the user's own, so it defers to /ekb-handover in an EKB project. */
+export const HANDOVER_POINTER = '## In an EKB project\n'
+  + 'In a project with a `.ekb/project.json` in its main checkout, use the /ekb-handover skill instead of the steps in '
+  + 'this skill: it writes the handoff as an EKB record and keeps one open handoff. This skill applies to other projects.';
+
+/**
+ * The user's own handover skills: ~/.claude/skills/<dir>/SKILL.md whose folder or `name:` says handover or handoff,
+ * not EKB's, not a link. shortcut: matched by name only, not description; widen if a user's wrap-up skill is missed.
+ */
+export function handoverSkills(): string[] {
+  const root = claudePaths().skills;
+  const st = fs.lstatSync(root, { throwIfNoEntry: false });
+  if (st === undefined || !st.isDirectory()) return [];
+  const word = /hand-?(over|off)/i;
+  return fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && !(SKILLS as readonly string[]).includes(d.name))
+    .map((d) => path.join(root, d.name, 'SKILL.md'))
+    .filter((f) => {
+      const s = fs.lstatSync(f, { throwIfNoEntry: false });
+      if (s === undefined || !s.isFile()) return false;
+      const front = /^﻿?---\r?\n([\s\S]*?)\r?\n---/.exec(fs.readFileSync(f, 'utf8'))?.[1] ?? '';
+      const name = /^name:(.*)$/m.exec(front)?.[1] ?? '';
+      return word.test(path.basename(path.dirname(f))) || word.test(name);
+    });
 }
 
 export type SkillState = 'absent' | 'current' | 'stale' | 'foreign';

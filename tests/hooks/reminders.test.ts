@@ -467,6 +467,7 @@ test('the stop reminder is opt-in (spec 10.2)', () => project((dir) => {
     const o = JSON.parse(r.out).hookSpecificOutput;
     assert.equal(o.hookEventName, input.hook_event_name);
     assert.ok(o.additionalContext.startsWith('EKB: before you finish, record what should outlast this session'));
+    assert.match(o.additionalContext, /one open handoff/);
   }
 }));
 

@@ -9,7 +9,7 @@ import { writeAudit } from '../repo/audit.ts';
 import { EkbError } from '../repo/errors.ts';
 import { requireProject, withContext } from '../services/context.ts';
 import { exportVault } from '../services/export.ts';
-import { claudeBackupDir, claudePaths, DENY, RETIRED_DENY, entryPoint, HOOK_EVENTS, MCP_REMOVE, NOTE, ownHook, PREVIOUS_NOTES, SKILLS, skillPaths, skillState, userMcp } from './claude.ts';
+import { claudeBackupDir, claudePaths, DENY, RETIRED_DENY, entryPoint, HOOK_EVENTS, MCP_REMOVE, NOTE, ownHook, PREVIOUS_NOTES, SKILLS, skillPaths, skillState, userMcp, handoverSkills, HANDOVER_POINTER } from './claude.ts';
 import { arrayAt, blockOf, type Change, isObject, keepCopy, objectAt, type Plan, prune, readJsonFile, refuseLink, saveJsonFile, withBlock,
   writeAtomic } from './files.ts';
 import { planProjectRemoval, vaultPointer } from './project.ts';
@@ -156,6 +156,14 @@ export function planUninstall(o: { deleteData: boolean }, io: Pick<Io, 'exec' | 
       for (const d of [skillDir, claudePaths().skills]) if (fs.existsSync(d) && fs.readdirSync(d).length === 0) fs.rmdirSync(d);
     });
   }
+  }
+
+  // The section setup added to the user's own handover skills, when it is exactly ours.
+  for (const file of handoverSkills()) {
+    const text = fs.readFileSync(file, 'utf8');
+    if (blockOf(text) !== HANDOVER_POINTER) continue;
+    changes.push({ action: 'remove', target: file, what: 'the section pointing to /ekb-handover' });
+    steps.push(() => writeAtomic(file, withBlock(text, null)));
   }
 
   // The user-scope MCP server, when it is ours.
