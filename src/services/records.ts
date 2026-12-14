@@ -11,7 +11,7 @@ import type { Entry, EntryPatch, Evidence } from '../repo/types.ts';
 import { type Ctx, dbFor } from './context.ts';
 import { checkDuplicates, type CheckInput, fingerprintOf } from './dedup.ts';
 import { extKeysFor, extSchemaFor } from './extSchemas.ts';
-import { fullRecord } from './read.ts';
+import { fullRecord, nextStatuses } from './read.ts';
 import { reassessOnLinkIn } from './reassess.ts';
 import { assertNotProjectPrivate, displayRef, parseRef, resolveEntry, type Scope } from './refs.ts';
 import { strandedWarning } from './review.ts';
@@ -285,7 +285,11 @@ function prepareUpdate(ctx: Ctx, args: { ref: string; expectedRevision: number; 
   if (u.transitionTo !== undefined) {
     const t = db.prepare('SELECT system_only FROM lifecycle_transitions WHERE category = ? AND from_status = ? AND to_status = ?')
       .get(row.category, row.status, u.transitionTo) as { system_only: number } | undefined;
-    if (!t) throw new EkbError('INVALID_TRANSITION', `${row.category} ${row.status} -> ${u.transitionTo} is not a transition`);
+    if (!t) {
+      const next = nextStatuses(db, row.category, row.status);
+      throw new EkbError('INVALID_TRANSITION', `${row.category} ${row.status} -> ${u.transitionTo} is not a transition`,
+        next.length ? `${row.category} from ${row.status} can move to: ${next.join(', ')}` : `${row.category} from ${row.status} has no moves`);
+    }
     if (t.system_only) {
       throw new EkbError('INVALID_TRANSITION', `${row.category} ${row.status} -> ${u.transitionTo} is not allowed here`,
         'written only by reassessment');

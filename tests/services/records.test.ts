@@ -8,7 +8,7 @@ import { EkbError } from '../../src/repo/errors.ts';
 import { listLinks } from '../../src/repo/links.ts';
 import { type Ctx, withContext } from '../../src/services/context.ts';
 import { archiveRecord, createRecord, linkRecords, recordVerification, updateRecord } from '../../src/services/records.ts';
-import { getRecord } from '../../src/services/read.ts';
+import { fullRecord, getRecord } from '../../src/services/read.ts';
 import { parseRef } from '../../src/services/refs.ts';
 import { sandbox } from '../helpers.ts';
 
@@ -143,11 +143,20 @@ test('update refuses system_only targets (spec 5.1)', () => withProject((ctx) =>
   assert.throws(() => updateRecord(ctx, { ref: risk.ref, expectedRevision: risk.revision, patch: {}, transitionTo: 'reopened', reason: 'r' }),
     code('INVALID_TRANSITION', /written only by reassessment/));
   const k = createRecord(ctx, ki);
+  // ekb_get names the legal moves up front, the same list the refusal hint gives.
+  const next = getRecord(ctx, { ref: k.ref }).next_statuses as string[];
+  assert.ok(next.length > 0 && !next.includes('closed'));
   assert.throws(() => updateRecord(ctx, { ref: k.ref, expectedRevision: 1, patch: {}, transitionTo: 'closed', reason: 'r' }),
-    code('INVALID_TRANSITION'));
+    code('INVALID_TRANSITION', new RegExp(`^known_issue from open can move to: ${next.join(', ')}$`)));
   assert.throws(() => updateRecord(ctx, { ref: k.ref, expectedRevision: 1, patch: { status: 'investigating' } as never, reason: 'r' }),
     code('VALIDATION'));
   assert.equal(getEntry(ctx.project!.db, k.ref)!.status, 'open');
+  // Every listed move is accepted.
+  for (const s of next) {
+    const c = createRecord(ctx, { ...ki, title: `Move to ${s}`, summary: `try ${s}` });
+    updateRecord(ctx, { ref: c.ref, expectedRevision: 1, patch: {}, transitionTo: s, reason: 'r' });
+    assert.equal(getEntry(ctx.project!.db, c.ref)!.status, s);
+  }
 }));
 
 test('update passes trigger errors through', () => withProject((ctx) => {
@@ -425,7 +434,7 @@ test('FR-a: an update whose full entry serializes over 22,000 characters is LIMI
 
 test('FR-a: an archive that would take the full entry over 22,000 characters is LIMIT and changes nothing', () => withProject((ctx) => {
   const r = createRecord(ctx, { ...ki, body: words('body', 19_000) });
-  const size = () => JSON.stringify(getRecord(ctx, { ref: r.ref })).length;
+  const size = () => JSON.stringify(fullRecord(getEntry(ctx.project!.db, r.ref)!, 'project')).length;
   // ext.symptom is stored twice (ext and ext_text), so pad it to about 300 under, then make the last step in body.
   updateRecord(ctx, { ref: r.ref, expectedRevision: 1, patch: { ext: { symptom: 'x'.repeat(Math.floor((22_000 - 300 - size()) / 2)) } }, reason: 'pad' });
   // 10 characters under the cap: archived_at going from null to a timestamp adds more than that.

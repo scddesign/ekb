@@ -11,12 +11,13 @@ import { strictMode } from '../install/strict.ts';
 import { findProject, type ProjectLocation } from '../project/discover.ts';
 import { readMachineConfig } from './context.ts';
 import { EXT_SCHEMA_NAMES } from './extSchemas.ts';
+import { nextStatuses } from './read.ts';
 import { updateNotice } from './update.ts';
 
 export const TOOL_NAMES = ['ekb_context', 'ekb_search', 'ekb_get', 'ekb_list', 'ekb_preconditions', 'ekb_check', 'ekb_create',
   'ekb_update', 'ekb_link', 'ekb_record_verification', 'ekb_archive', 'ekb_record_run', 'ekb_health', 'ekb_review', 'ekb_gate_override'] as const;
 
-export type Category = { id: string; statuses: string[]; ext_schema: string };
+export type Category = { id: string; statuses: string[]; moves: Record<string, string[]>; ext_schema: string };
 export type HealthReport = {
   version: string;
   data_dir: string;
@@ -46,7 +47,10 @@ function seededCategories(): Category[] {
         UNION SELECT category, to_status FROM lifecycle_transitions ORDER BY 1, 2`).all() as { id: string; s: string }[];
     const by = new Map<string, string[]>();
     for (const r of rows) by.set(r.id, [...(by.get(r.id) ?? []), r.s]);
-    categories = [...by].map(([id, statuses]) => ({ id, statuses, ext_schema: EXT_SCHEMA_NAMES[id] ?? 'OpenExt' }));
+    // moves: from each status, what ekb_update transition_to accepts; statuses alone do not say which move is legal.
+    categories = [...by].map(([id, statuses]) => ({ id, statuses,
+      moves: Object.fromEntries(statuses.map((s) => [s, nextStatuses(db, id, s)]).filter(([, n]) => n.length)),
+      ext_schema: EXT_SCHEMA_NAMES[id] ?? 'OpenExt' }));
     return categories;
   } finally { db.close(); }
 }

@@ -28,7 +28,12 @@ export function compact(e: Entry, scope: Scope): Compact {
 /** What getRecord returns with full:true, before history and relations; writes are sized on it (ruling FR-a). */
 export const fullRecord = (e: Entry, scope: Scope): Record<string, unknown> => ({ scope, ...e, reviewState: reviewState(e) });
 
-const SNAPSHOT_JSON = ['applies_paths', 'evidence', 'ext', 'tags', 'components'];
+/** The statuses an ekb_update transition_to may move this category on to from this status (reassessment-only moves left out). */
+export const nextStatuses = (db: DatabaseSync, category: string, status: string): string[] =>
+  (db.prepare('SELECT to_status FROM lifecycle_transitions WHERE category = ? AND from_status = ? AND system_only = 0 ORDER BY 1')
+    .all(category, status) as { to_status: string }[]).map((r) => r.to_status);
+
+const SNAPSHOT_JSON =['applies_paths', 'evidence', 'ext', 'tags', 'components'];
 
 export function getRecord(ctx: Ctx, args: { ref: string; full?: boolean; history?: boolean; relations?: boolean; revision?: number }):
   Record<string, unknown> {
@@ -45,6 +50,7 @@ export function getRecord(ctx: Ctx, args: { ref: string; full?: boolean; history
     return { scope, ref: row.ref, revision, actor: r.changed_by, at: r.changed_at, snapshot: snap };
   }
   const out: Record<string, unknown> = full ? fullRecord(row, scope) : { ...compact(row, scope) };
+  out.next_statuses = nextStatuses(db, row.category, row.status);
   if (history) {
     // Ruling FR-a: metadata only; ask for one snapshot with revision.
     out.revisions = db.prepare(`SELECT revision, json_extract(snapshot, '$.status') AS status, changed_by AS actor, changed_at AS at,

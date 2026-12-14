@@ -32,6 +32,9 @@ test('health never throws: a folder that is not a project reports the global dat
     const risk = h.capabilities.categories.find((c) => c.id === 'risk')!;
     assert.equal(risk.ext_schema, 'RiskExt');
     for (const s of ['identified', 'pending_acceptance', 'accepted', 'reopened']) assert.ok(risk.statuses.includes(s), s);
+    // moves say which transition_to is legal from each status; reassessment-only moves are left out.
+    assert.ok(risk.moves.identified!.length > 0);
+    assert.ok(!(risk.moves.accepted ?? []).includes('reopened'));
     assert.equal(h.last_backup, null);
     assert.deepEqual(h.warnings, []);
   } finally { sb.cleanup(); }
