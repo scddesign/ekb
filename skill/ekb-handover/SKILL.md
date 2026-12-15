@@ -48,6 +48,8 @@ then `ekb_archive` with reason `folded into <new ref>` (read the revision again 
 Each open item is an `open_issue` record.
 - New item: `ekb_check` category `open_issue`, then `ekb_create` with the item as title, a one-line summary,
   `ext.decided_by` `owner` or `Claude`, `source` the handoff ref. Update an existing record instead of duplicating.
+- Item being worked: move it as the work happens, one step per stage, never all at the end (`investigating` when
+  you start looking, `confirmed` once proven, `in_progress` when the fix starts, `resolved` when it is in).
 - Finished item: `ekb_update` with `ext.resolution`, one transition per call (`ekb_get` lists the legal next
   statuses), up to `resolved`; record the passing check with `ekb_record_verification`, then move it to `closed`,
   which archives it. A closed fix needs no owner review. Dropped by the user: `wont_fix`.
