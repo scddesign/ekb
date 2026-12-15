@@ -342,6 +342,12 @@ export function archiveRecord(ctx: Ctx, args: { ref: string; expectedRevision: n
     const { scope, row } = resolveEntry(ctx, a.ref);
     assertNotProjectPrivate(ctx, scope, [a.reason]);
     if (row.archivedAt) throw new EkbError('VALIDATION', `${row.ref} is already archived`);
+    // Owner 2026-12-15: a done record is closed, which archives it; archived by hand it lands on the owner's review list.
+    if (CLOSE_ARCHIVES.includes(row.category) && ['resolved', 'verified'].includes(row.status)) {
+      throw new EkbError('VALIDATION', `${row.ref} is ${row.status}: close it instead of archiving it`,
+        row.status === 'verified' || row.category === 'debt' ? 'move it to closed, which archives it'
+          : 'record the passing check with ekb_record_verification, then move it to closed, which archives it');
+    }
     const patch = { archivedAt: nowIso() };
     updateEntryIn(db, row.id, a.expectedRevision, patch, ctx.actor, a.reason, ctx.channel);
     assertReadable(db, row.id, scope);

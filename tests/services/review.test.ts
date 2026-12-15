@@ -374,3 +374,28 @@ test('a fixed security finding, open issue or debt that an agent closed leaves t
   walk(sf, ['reopened']);
   assert.equal(entry(ctx, sf).status, 'reopened');
 }));
+
+test('a resolved or verified open issue, security finding or debt cannot be archived by hand: it is closed (owner 2026-12-15)', () => withProject((ctx) => {
+  const to = (ref: string, s: string): void => {
+    updateRecord(ctx, { ref, expectedRevision: entry(ctx, ref).revision, patch: {}, transitionTo: s, reason: s });
+  };
+  const sf = createRecord(ctx, { category: 'security_finding', title: fresh(), summary: fresh() }).ref;
+  const td = createRecord(ctx, { category: 'debt', title: fresh(), summary: fresh() }).ref;
+  for (const s of ['investigating', 'confirmed', 'in_progress', 'resolved']) to(sf, s);
+  for (const s of ['planned', 'in_progress', 'resolved']) to(td, s);
+  for (const ref of [sf, td]) {
+    assert.throws(() => archiveRecord(ctx, { ref, expectedRevision: entry(ctx, ref).revision, reason: 'done' }),
+      (e: unknown) => e instanceof EkbError && e.code === 'VALIDATION' && /close it/.test(e.message));
+    assert.equal(entry(ctx, ref).archivedAt, null);
+  }
+  recordVerification(ctx, { ref: sf, expectedRevision: entry(ctx, sf).revision, method: 'test', result: 'pass',
+    evidence: { kind: 'test', ref: 'tests/x.test.ts', summary: 'green' } });
+  assert.throws(() => archiveRecord(ctx, { ref: sf, expectedRevision: entry(ctx, sf).revision, reason: 'done' }), code('VALIDATION'));
+  // Closing archives both; an open record that is dropped can still be archived by hand.
+  to(sf, 'closed');
+  to(td, 'closed');
+  assert.ok(entry(ctx, sf).archivedAt && entry(ctx, td).archivedAt);
+  const oi = createRecord(ctx, { category: 'open_issue', title: fresh(), summary: fresh() }).ref;
+  archiveRecord(ctx, { ref: oi, expectedRevision: 1, reason: 'obsolete' });
+  assert.ok(entry(ctx, oi).archivedAt);
+}));
