@@ -49,7 +49,8 @@ Each open item is an `open_issue` record.
 - New item: `ekb_check` category `open_issue`, then `ekb_create` with the item as title, a one-line summary,
   `ext.decided_by` `owner` or `Claude`, `source` the handoff ref. Update an existing record instead of duplicating.
 - Finished item: `ekb_update` with `ext.resolution`, one transition per call (`ekb_get` lists the legal next
-  statuses), up to `resolved`. Dropped by the user: `wont_fix`.
+  statuses), up to `resolved`; record the passing check with `ekb_record_verification`, then move it to `closed`,
+  which archives it. A closed fix needs no owner review. Dropped by the user: `wont_fix`.
 - `ekb_link` the new handoff to each of its open items, type `relates_to`.
 
 Finish with `ekb_list` category `handoff`, status `open`: exactly one, the new one. Fix it if not.
@@ -62,4 +63,4 @@ Give the user the handoff ref and the line to paste into a new session:
 `ekb_get` the ref (or `ekb_list` category `handoff`, status `open`: there should be one). Move it to `in_progress`
 while you work it and to `closed` when its work is done. Re-verify its live state against the real repo before
 acting, then follow its next action; tell the user anything that no longer matches. When work finishes an open
-item, resolve its `open_issue` the same session.
+item, close its `open_issue` the same session.

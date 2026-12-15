@@ -32,10 +32,15 @@ function reviewerOf(channel: Channel): 'agent' | 'owner' {
 const itemOf = (e: Reviewable, scope: Scope): ReviewItem => ({ ref: displayRef(scope, e.ref), title: e.title, category: e.category,
   status: e.status, revision: e.revision, state: reviewState(e) });
 
-/** Design: needs attention is review_required = 1 and not owner-reviewed; archived entries included. */
+/**
+ * Design: needs attention is review_required = 1 and not owner-reviewed; archived entries included. Owner 2026-12-14:
+ * a fixed open issue, security finding or debt that was closed needs no owner review (an issue reaches closed only
+ * from verified, which needs a recorded pass); a won't-fix still does.
+ */
+export const AWAITING_SQL = `(review_required = 1 AND NOT (reviewed_by IS 'owner' AND reviewed_revision IS revision)
+  AND NOT (status = 'closed' AND category IN ('open_issue', 'security_finding', 'debt')))`;
 const LIST_SQL = `SELECT ref, title, category, status, revision, reviewed_revision AS reviewedRevision, reviewed_by AS reviewedBy
-  FROM entries WHERE review_required = 1 AND NOT (reviewed_by IS 'owner' AND reviewed_revision IS revision)
-  ORDER BY updated_at DESC, ref`;
+  FROM entries WHERE ${AWAITING_SQL} ORDER BY updated_at DESC, ref`;
 
 /** Ruling 13: the project database, then the global one, each when it is open. */
 export function reviewLists(ctx: Ctx): ReviewLists {

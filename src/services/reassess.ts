@@ -28,8 +28,10 @@ export function scopeViolations(scope: RiskScope, obs: Observation): string[] {
   const ceiling = scope.severity_ceiling;
   if (ceiling && obs.severity && (RANK[obs.severity] ?? 0) > RANK[ceiling]!) out.push('severity');
   const comps = scope.components ?? [];
-  if (comps.length && obs.components.some((c) => !comps.includes(c))) out.push('component');
   const globs = scope.paths ?? [];
+  // Paths locate the code exactly; component names are free labels, so they decide only when there are no paths to compare.
+  const pathsDecide = globs.length > 0 && obs.paths.length > 0;
+  if (comps.length && !pathsDecide && obs.components.some((c) => !comps.includes(c))) out.push('component');
   if (globs.length && obs.paths.some((p) => !globs.some((g) => globHits([p], g)))) out.push('path');
   if (scope.versions && obs.version && list(obs.version).some((v) => !versionIn(v, scope.versions!))) out.push('version');
   const r = scope.reach;

@@ -5,6 +5,7 @@ import { globalDbPath } from '../db/paths.ts';
 import { findProject } from '../project/discover.ts';
 import { knownProjects } from '../project/known.ts';
 import { EkbError } from '../repo/errors.ts';
+import { AWAITING_SQL } from './review.ts';
 
 /** The cwd's project, every known project's and the global database: those that exist, without duplicates. The page
  * opens the first, so the cwd's project is the default, or any project before global. */
@@ -26,7 +27,7 @@ function readDb(file: string) {
     const meta = db.prepare('SELECT scope, name FROM meta WHERE id = 1').get();
     // Awaiting review as in review.ts; a database from before the review columns (not migrated: read-only) has none.
     const reviewed = db.prepare("SELECT 1 FROM pragma_table_info('entries') WHERE name = 'review_required'").get();
-    const awaiting = reviewed ? "(review_required = 1 AND NOT (reviewed_by IS 'owner' AND reviewed_revision IS revision))" : '0';
+    const awaiting = reviewed ? AWAITING_SQL : '0';
     const entries = db.prepare(`SELECT ref, category, title, summary, body, status, severity, epistemic, tags,
       applies_paths, ext, updated_at, archived_at, ${awaiting} AS awaiting_review,
       (${awaiting} OR (status NOT IN (${SETTLED.map(() => '?').join(',')})

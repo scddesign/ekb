@@ -12,7 +12,7 @@ import { type Ctx, dbFor } from './context.ts';
 import { checkDuplicates, type CheckInput, fingerprintOf } from './dedup.ts';
 import { extKeysFor, extSchemaFor } from './extSchemas.ts';
 import { fullRecord, nextStatuses } from './read.ts';
-import { reassessOnLinkIn } from './reassess.ts';
+import { observationOf, reassessOnLinkIn } from './reassess.ts';
 import { assertNotProjectPrivate, displayRef, parseRef, resolveEntry, type Scope } from './refs.ts';
 import { strandedWarning } from './review.ts';
 import { assertNoSecrets, CAPS, cleanText } from './validate.ts';
@@ -104,6 +104,7 @@ const VerifySchema = z.strictObject({
 });
 
 const ISSUES = ['known_issue', 'open_issue', 'security_finding'];
+const CLOSE_ARCHIVES = ['open_issue', 'security_finding', 'debt'];
 
 /** Ruling T3f: only recordVerification writes kind 'verification' evidence. */
 function assertNoForgedVerification(evidence: { kind: string }[] | undefined): void {
@@ -162,10 +163,13 @@ function relatedRisk(db: DatabaseSync, scope: Scope, category: string, ref: unkn
   return risk;
 }
 
-/** Ruling T4e: after a non-risk entry changes, every same-database accepted or mitigated risk linked to it is reassessed. */
-function reassessLinkedRisks(ctx: Ctx, db: DatabaseSync, entryId: string): void {
+/**
+ * Ruling T4e: after a non-risk entry changes, every same-database accepted or mitigated risk linked to it is reassessed,
+ * but only when a fact the scope check reads changed: a status move or a text edit brings no new evidence.
+ */
+function reassessLinkedRisks(ctx: Ctx, db: DatabaseSync, entryId: string, before: Entry): void {
   const e = getEntry(db, entryId)!;
-  if (e.category === 'risk') return;
+  if (e.category === 'risk' || isDeepStrictEqual(observationOf(before), observationOf(e))) return;
   for (const l of listLinks(db, e.id)) {
     const risk = l.otherId ? getEntry(db, l.otherId) : null;
     if (risk?.category === 'risk') reassessOnLinkIn(db, risk, e, ctx.actor, ctx.channel);
@@ -295,8 +299,11 @@ function prepareUpdate(ctx: Ctx, args: { ref: string; expectedRevision: number; 
         'written only by reassessment');
     }
   }
+  // Owner 2026-12-14: a done open issue, security finding or debt is archived as it closes.
+  const archive = u.transitionTo === 'closed' && CLOSE_ARCHIVES.includes(row.category) && !row.archivedAt;
   return { db, scope, row, expectedRevision: u.expectedRevision, reason: u.reason,
-    patch: { ...patch, evidence: patch.evidence as Evidence[] | undefined, status: u.transitionTo, supersededBy: superseder } };
+    patch: { ...patch, evidence: patch.evidence as Evidence[] | undefined, status: u.transitionTo, supersededBy: superseder,
+      ...(archive ? { archivedAt: nowIso() } : {}) } };
 }
 
 /** The warning field for a record a write leaves stranded (0.2.4), or nothing. */
@@ -317,7 +324,7 @@ export function updateRecordIn(ctx: Ctx, args: { ref: string; expectedRevision: 
   const { scope, db, row, expectedRevision, reason, patch } = prepareUpdate(ctx, args);
   const e = updateEntryIn(db, row.id, expectedRevision, patch, ctx.actor, reason, ctx.channel);
   assertReadable(db, e.id, scope);
-  reassessLinkedRisks(ctx, db, e.id);
+  reassessLinkedRisks(ctx, db, e.id, row);
   // I3 (spec 5.3): exploitation evidence added to the risk itself is compared with its own accepted scope.
   if (row.category === 'risk'
     && patch.evidence?.some((x) => x.kind === 'exploitation' && !row.evidence.some((y) => isDeepStrictEqual(x, y)))) {
@@ -392,7 +399,7 @@ export function recordVerification(ctx: Ctx, args: { ref: string; expectedRevisi
     const e = updateEntryIn(db, row.id, a.expectedRevision, { evidence, ...(verify ? { status: 'verified', verifiedAt: at } : {}) },
       ctx.actor, `verification ${a.result}: ${a.method}`.slice(0, CAPS.reason), ctx.channel);
     assertReadable(db, e.id, scope);
-    reassessLinkedRisks(ctx, db, e.id);
+    reassessLinkedRisks(ctx, db, e.id, row);
     return { revision: e.revision, verifiedAt: e.verifiedAt };
   });
 }

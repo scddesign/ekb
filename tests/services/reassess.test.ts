@@ -47,7 +47,7 @@ test('scopeViolations each condition (spec 5.3)', () => {
   assert.deepEqual(scopeViolations(SCOPE, inside), []);
   const cases: [Partial<Observation>, string][] = [
     [{ severity: 'critical' }, 'severity'],
-    [{ components: ['web'] }, 'component'],
+    [{ components: ['web'], paths: [] }, 'component'],
     [{ paths: ['client/a.js'] }, 'path'],
     [{ version: '3.1' }, 'version'],
     [{ reach: { tenant: 'other', min_level: 3 } }, 'reach'],
@@ -60,7 +60,30 @@ test('scopeViolations each condition (spec 5.3)', () => {
   assert.deepEqual(scopeViolations({ ...SCOPE, versions: '1.4, 2.x' }, { ...inside, version: '1.4' }), []);
   assert.deepEqual(scopeViolations({ ...SCOPE, reach: { tenant: '*', min_level: 3 } }, { ...inside, reach: { tenant: 'x' } }), []);
   assert.deepEqual(scopeViolations({}, { ...inside, severity: 'critical', exploitation: false }), []);
+  // Paths inside the scope decide over a differently named component; outside paths still reopen.
+  assert.deepEqual(scopeViolations(SCOPE, { ...inside, components: ['web'] }), []);
+  assert.deepEqual(scopeViolations(SCOPE, { ...inside, components: ['web'], paths: ['client/a.js'] }), ['path']);
+  assert.deepEqual(scopeViolations({ components: ['api'] }, { ...inside, components: ['web'], exploitation: false }), ['component']);
 });
+
+test('an edit that leaves a linked finding inside the same facts does not reopen a re-accepted risk', () => withProject((ctx) => {
+  const db = ctx.project!.db;
+  const risk = acceptedRisk(ctx);
+  const f = createRecord(ctx, { category: 'security_finding', title: 'Admin panel exposed to tenants', summary: 's',
+    severity: 'high', components: ['web'], ext: { related_risk_ref: risk } });
+  assert.equal(getEntry(db, risk)!.status, 'reopened');
+  let rev = getEntry(db, risk)!.revision;
+  for (const s of ['under_assessment', 'pending_acceptance', 'accepted']) {
+    rev = updateRecord(ctx, { ref: risk, expectedRevision: rev, patch: {}, transitionTo: s, reason: s }).revision;
+  }
+  // A status walk and a text edit change nothing the scope check reads.
+  let frev = updateRecord(ctx, { ref: f.ref, expectedRevision: 1, patch: {}, transitionTo: 'investigating', reason: 'walk' }).revision;
+  frev = updateRecord(ctx, { ref: f.ref, expectedRevision: frev, patch: { summary: 'fixed on dev' }, reason: 'note' }).revision;
+  assert.equal(getEntry(db, risk)!.status, 'accepted');
+  // A change to a fact the check reads still reopens it.
+  updateRecord(ctx, { ref: f.ref, expectedRevision: frev, patch: { severity: 'critical' }, reason: 'worse' });
+  assert.equal(getEntry(db, risk)!.status, 'reopened');
+}));
 
 test('linking a finding outside scope reopens the accepted risk (spec 5.3)', () => withProject((ctx) => {
   const risk = acceptedRisk(ctx);

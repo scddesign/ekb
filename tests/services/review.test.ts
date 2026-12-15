@@ -9,7 +9,7 @@ import type { Channel, Entry } from '../../src/repo/types.ts';
 import type { DueItem } from '../../src/services/admin.ts';
 import { type Ctx, withContext } from '../../src/services/context.ts';
 import { getRecord } from '../../src/services/read.ts';
-import { archiveRecord, createRecord, updateRecord } from '../../src/services/records.ts';
+import { archiveRecord, createRecord, recordVerification, updateRecord } from '../../src/services/records.ts';
 import { markReviewed, reminderText, type ReviewItem, type ReviewLists, reviewLists, reviewState } from '../../src/services/review.ts';
 import { escapeForDisplay } from '../../src/services/validate.ts';
 import { sandbox } from '../helpers.ts';
@@ -337,3 +337,40 @@ test('the ship warning has no Review due group, says the command was not blocked
   assert.ok(!text.includes('Review due'));
   assert.ok(!text.includes('RISK-2'));
 });
+
+test('a fixed security finding, open issue or debt that an agent closed leaves the review list (owner 2026-12-14)', () => withProject((ctx) => {
+  const walk = (ref: string, statuses: string[]): void => {
+    for (const s of statuses) {
+      const rev = entry(ctx, ref).revision;
+      if (s === 'verified') {
+        recordVerification(ctx, { ref, expectedRevision: rev, method: 'regression test', result: 'pass',
+          evidence: { kind: 'test', ref: 'tests/x.test.ts', summary: 'red before, green after' } });
+        continue; // a recorded pass moves a resolved issue to verified itself
+      }
+      updateRecord(ctx, { ref, expectedRevision: rev, patch: {}, transitionTo: s, reason: s });
+    }
+  };
+  const fix = ['investigating', 'confirmed', 'in_progress', 'resolved', 'verified'];
+  const sf = createRecord(ctx, { category: 'security_finding', title: fresh(), summary: fresh() }).ref;
+  const oi = createRecord(ctx, { category: 'open_issue', title: fresh(), summary: fresh() }).ref;
+  const td = createRecord(ctx, { category: 'debt', title: fresh(), summary: fresh() }).ref;
+  const declined = createRecord(ctx, { category: 'security_finding', title: fresh(), summary: fresh() }).ref;
+  // The owner reviewed the open issue and the debt early, so the agent's later moves flag them.
+  markReviewed(on(ctx, 'cli'), { refs: [oi, td] });
+  walk(sf, fix);
+  walk(oi, fix);
+  walk(td, ['planned', 'in_progress', 'resolved']);
+  walk(declined, ['wont_fix']);
+  // Fixed and verified, not yet closed: still the owner's to see.
+  assert.deepEqual(refs(reviewLists(ctx).unreviewed), [declined, oi, sf, td].sort());
+  walk(sf, ['closed']);
+  walk(oi, ['closed']);
+  walk(td, ['closed']);
+  // Closed after the fix: nothing left for the owner. A won't-fix stays the owner's call.
+  assert.deepEqual(refs(reviewLists(ctx).unreviewed), [declined]);
+  // Closing archives a done record in the same step; the won't-fix is left as it is.
+  assert.deepEqual([sf, oi, td, declined].map((r) => entry(ctx, r).archivedAt !== null), [true, true, true, false]);
+  // An archived closed record can still be reopened.
+  walk(sf, ['reopened']);
+  assert.equal(entry(ctx, sf).status, 'reopened');
+}));
