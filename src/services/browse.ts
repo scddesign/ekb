@@ -107,12 +107,15 @@ function render(){
     '</summary><p>'+esc(e.summary)+'</p>'+(e.body?'<pre>'+esc(e.body)+'</pre>':'')+
     '<p class="muted">'+esc(e.epistemic)+' | tags '+esc(e.tags)+' | paths '+esc(e.applies_paths)+' | ext '+esc(e.ext)+' | updated '+esc(e.updated_at)+(e.archived_at?' | archived '+esc(e.archived_at):'')+'</p></details>';
   // Category, then needs action above done; archived last in its half; newest first within (the server's order).
+  // With category "all", every entry that needs action comes first in one section, awaiting review on top.
+  const part=(l,t)=>l.length?'<h3 class="'+t+'">'+(t==='todo'?'Needs action':'Done')+' ('+l.length+')</h3>'+
+    [...l.filter((e)=>!e.archived_at),...l.filter((e)=>e.archived_at)].map(card).join(''):'';
+  const todoAll=cat?[]:rows.filter((e)=>e.needs_action).sort((a,b)=>b.awaiting_review-a.awaiting_review);
   const groups={};for(const e of rows)(groups[e.category]??=[]).push(e);
-  $('list').innerHTML=Object.keys(groups).sort().map((c)=>{
+  $('list').innerHTML=(todoAll.length?'<section><h2>Needs your attention <span class="muted">'+todoAll.length+' across all categories</span></h2>'+part(todoAll,'todo')+'</section>':'')+
+  Object.keys(groups).sort().map((c)=>{
     const g=groups[c],todo=g.filter((e)=>e.needs_action),done=g.filter((e)=>!e.needs_action);
-    const part=(l,t)=>l.length?'<h3 class="'+t+'">'+(t==='todo'?'Needs action':'Done')+' ('+l.length+')</h3>'+
-      [...l.filter((e)=>!e.archived_at),...l.filter((e)=>e.archived_at)].map(card).join(''):'';
-    return '<section><h2>'+esc(c)+' <span class="muted">'+todo.length+' need action, '+done.length+' done</span></h2>'+part(todo,'todo')+part(done,'done')+'</section>';
+    return '<section><h2>'+esc(c)+' <span class="muted">'+todo.length+' need action, '+done.length+' done</span></h2>'+(cat?part(todo,'todo'):'')+part(done,'done')+'</section>';
   }).join('')||'<p>No entries.</p>';
 }
 const saved=new URLSearchParams(location.hash.slice(1));

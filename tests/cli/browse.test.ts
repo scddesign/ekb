@@ -91,3 +91,30 @@ test('browse serves every known project database read-only, archived entries inc
     sb.cleanup();
   }
 });
+
+test('with category "all", every entry that needs action is listed first, awaiting review on top', async () => {
+  const vm = await import('node:vm');
+  const sb = sandbox();
+  const server = await startBrowse(sb.mkdir('x'), 0);
+  try {
+    const page = (await get((server.address() as { port: number }).port, '/')).body;
+    const script = page.slice(page.indexOf('<script>') + 8, page.indexOf('</script>'));
+    const el: Record<string, { value: string; checked?: boolean; innerHTML: string; textContent: string; selectedOptions: unknown[] }> = {};
+    for (const id of ['db', 'cat', 'arch', 'q', 'count', 'list']) el[id] = { value: '', checked: false, innerHTML: '', textContent: '', selectedOptions: [] };
+    const e = (ref: string, category: string, needs_action: number, awaiting_review = 0) =>
+      ({ ref, category, title: ref, status: 's', needs_action, awaiting_review, archived_at: null });
+    // fetch never settles: the test drives render() with its own data.
+    const ctx = vm.createContext({ document: { getElementById: (id: string) => el[id] }, location: { hash: '' },
+      history: { replaceState() {} }, fetch: () => new Promise(() => {}), URLSearchParams });
+    vm.runInContext(script, ctx);
+    vm.runInContext('data=' + JSON.stringify({ entries: [e('ADR-1', 'decision', 0), e('OI-1', 'open_issue', 1),
+      e('ADR-2', 'decision', 1, 1), e('LL-1', 'lesson', 0)] }) + ';render()', ctx);
+    const html = el.list.innerHTML;
+    const at = (ref: string) => html.indexOf('>' + ref + '<');
+    assert.ok(at('ADR-2') < at('OI-1') && at('OI-1') < at('ADR-1') && at('ADR-1') < at('LL-1'), html);
+    assert.equal(html.split('"ref">OI-1<').length, 2, 'listed once');
+  } finally {
+    server.close();
+    sb.cleanup();
+  }
+});

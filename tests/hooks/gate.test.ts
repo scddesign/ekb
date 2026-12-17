@@ -112,7 +112,8 @@ test('a gate past its deadline denies (ruling 2)', { timeout: 30_000 }, () => {
   gated((dir) => {
     const t0 = Date.now();
     const t = reason(pre(dir, UNIT, { env: { EKB_GATE_DEADLINE_MS: '300' } }));
-    assert.ok(Date.now() - t0 < 3_000, String(Date.now() - t0));
+    // Well under the ~20 s an unreachable host would hang without the deadline; 3 s failed under a busy full-suite run.
+    assert.ok(Date.now() - t0 < 10_000, String(Date.now() - t0));
     assert.ok(t.includes('took more than 0.3 s') && t.includes('suite unit'), t);
   }, { check: { type: 'tcp_listening', host: '10.255.255.1', port: 9 } });
   gated((dir) => {

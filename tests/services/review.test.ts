@@ -391,11 +391,40 @@ test('a resolved or verified open issue, security finding or debt cannot be arch
   recordVerification(ctx, { ref: sf, expectedRevision: entry(ctx, sf).revision, method: 'test', result: 'pass',
     evidence: { kind: 'test', ref: 'tests/x.test.ts', summary: 'green' } });
   assert.throws(() => archiveRecord(ctx, { ref: sf, expectedRevision: entry(ctx, sf).revision, reason: 'done' }), code('VALIDATION'));
-  // Closing archives both; an open record that is dropped can still be archived by hand.
+  // Closing archives both.
   to(sf, 'closed');
   to(td, 'closed');
   assert.ok(entry(ctx, sf).archivedAt && entry(ctx, td).archivedAt);
-  const oi = createRecord(ctx, { category: 'open_issue', title: fresh(), summary: fresh() }).ref;
-  archiveRecord(ctx, { ref: oi, expectedRevision: 1, reason: 'obsolete' });
+}));
+
+test('an unfinished open issue, security finding or debt is neither archived nor superseded by hand; a dropped one still is (owner 2026-12-15)', () => withProject((ctx) => {
+  const make = (category: string): string => createRecord(ctx, { category, title: fresh(), summary: fresh() }).ref;
+  const to = (ref: string, s: string): void => {
+    updateRecord(ctx, { ref, expectedRevision: entry(ctx, ref).revision, patch: {}, transitionTo: s, reason: s });
+  };
+  const td = make('debt');
+  const oi = make('open_issue');
+  to(oi, 'investigating');
+  const refusesClose = (e: unknown): boolean => e instanceof EkbError && e.code === 'VALIDATION' && /close it/.test(e.message);
+  for (const ref of [make('open_issue'), oi, make('security_finding'), make('debt')]) {
+    assert.throws(() => archiveRecord(ctx, { ref, expectedRevision: entry(ctx, ref).revision, reason: 'moved' }), refusesClose);
+    assert.throws(() => updateRecord(ctx, { ref, expectedRevision: entry(ctx, ref).revision, patch: { supersededBy: td },
+      reason: 'moved' }), refusesClose);
+    const now = entry(ctx, ref);
+    assert.equal(now.archivedAt, null);
+    assert.equal(now.supersededBy, null);
+  }
+  // Superseded as it closes, then archived by closing: never on the review list.
+  for (const s of ['confirmed', 'in_progress', 'resolved']) to(oi, s);
+  recordVerification(ctx, { ref: oi, expectedRevision: entry(ctx, oi).revision, method: 'moved', result: 'pass',
+    evidence: { kind: 'record', ref: td, summary: 'carried' } });
+  updateRecord(ctx, { ref: oi, expectedRevision: entry(ctx, oi).revision, patch: { supersededBy: td }, transitionTo: 'closed', reason: 'moved' });
   assert.ok(entry(ctx, oi).archivedAt);
+  assert.equal(entry(ctx, oi).supersededBy, entry(ctx, td).id);
+  assert.equal(entry(ctx, oi).reviewRequired, 0);
+  // A won't fix is dropped: archiving it by hand is still allowed.
+  const wf = make('open_issue');
+  to(wf, 'wont_fix');
+  archiveRecord(ctx, { ref: wf, expectedRevision: entry(ctx, wf).revision, reason: 'obsolete' });
+  assert.ok(entry(ctx, wf).archivedAt);
 }));

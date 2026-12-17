@@ -155,7 +155,7 @@ export function buildServer(): McpServer {
       return { revision: r.revision, verified_at: r.verifiedAt };
     }));
 
-  tool('ekb_archive', 'Use to retire a draft or obsolete record; archiving an accepted or approved entry flags it for review.',
+  tool('ekb_archive', 'Use to retire a draft or obsolete record; archiving an accepted or approved entry flags it for review. Not for an open issue, security finding or debt that is not finished: step it to closed instead, which archives it (refused).',
     z.strictObject({ cwd, ref, expected_revision: expectedRevision, reason }),
     (a) => run(a.cwd, (ctx) => archiveRecord(ctx, { ref: a.ref, expectedRevision: a.expected_revision, reason: a.reason })));
 

@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import * as z from 'zod/v4';
 import { nowIso } from '../db/time.ts';
+import { DROPPED } from '../retrieval/context.ts';
 import { createEntryIn, getEntry, listRevisions, updateEntryIn } from '../repo/entries.ts';
 import { EkbError } from '../repo/errors.ts';
 import { writeAudit } from '../repo/audit.ts';
@@ -105,6 +106,15 @@ const VerifySchema = z.strictObject({
 
 const ISSUES = ['known_issue', 'open_issue', 'security_finding'];
 const CLOSE_ARCHIVES = ['open_issue', 'security_finding', 'debt'];
+
+/** How to retire an issue, finding or debt from its status, for a refused archive or superseded_by. */
+function closeHint(status: string, category: string): string {
+  if (status === 'verified' || (status === 'resolved' && category === 'debt')) return 'move it to closed, which archives it';
+  if (status === 'resolved') return 'record the passing check with ekb_record_verification, then move it to closed, which archives it';
+  return 'step it through to resolved, record the passing check with ekb_record_verification, then move it to closed, '
+    + 'which archives it; a won\'t fix stays the owner\'s call. To move it to another record, create that record, '
+    + 'ekb_link it (supersedes) and close this one';
+}
 
 /** Ruling T3f: only recordVerification writes kind 'verification' evidence. */
 function assertNoForgedVerification(evidence: { kind: string }[] | undefined): void {
@@ -281,6 +291,11 @@ function prepareUpdate(ctx: Ctx, args: { ref: string; expectedRevision: number; 
     const s = getEntry(db, p.ref);
     if (!s) throw new EkbError('NOT_FOUND', `no ${scope} entry ${p.ref}`);
     if (s.id === row.id) throw new EkbError('VALIDATION', `${row.ref} cannot supersede itself`);
+    // Owner 2026-12-15: superseding an unfinished issue, finding or debt puts it on the owner's review list.
+    const to = u.transitionTo ?? row.status;
+    if (CLOSE_ARCHIVES.includes(row.category) && !DROPPED.has(to)) {
+      throw new EkbError('VALIDATION', `${row.ref} is ${to}: close it instead of superseding it`, closeHint(to, row.category));
+    }
     superseder = s.id;
   }
   if (u.transitionTo === 'verified' || (patch.epistemic === 'verified' && row.epistemic !== 'verified')) {
@@ -342,11 +357,10 @@ export function archiveRecord(ctx: Ctx, args: { ref: string; expectedRevision: n
     const { scope, row } = resolveEntry(ctx, a.ref);
     assertNotProjectPrivate(ctx, scope, [a.reason]);
     if (row.archivedAt) throw new EkbError('VALIDATION', `${row.ref} is already archived`);
-    // Owner 2026-12-15: a done record is closed, which archives it; archived by hand it lands on the owner's review list.
-    if (CLOSE_ARCHIVES.includes(row.category) && ['resolved', 'verified'].includes(row.status)) {
-      throw new EkbError('VALIDATION', `${row.ref} is ${row.status}: close it instead of archiving it`,
-        row.status === 'verified' || row.category === 'debt' ? 'move it to closed, which archives it'
-          : 'record the passing check with ekb_record_verification, then move it to closed, which archives it');
+    // Owner 2026-12-15: an issue, finding or debt is closed, which archives it; archived by hand it lands on the
+    // owner's review list. Only a dropped one (won't fix, superseded, ...) is archived by hand.
+    if (CLOSE_ARCHIVES.includes(row.category) && !DROPPED.has(row.status)) {
+      throw new EkbError('VALIDATION', `${row.ref} is ${row.status}: close it instead of archiving it`, closeHint(row.status, row.category));
     }
     const patch = { archivedAt: nowIso() };
     updateEntryIn(db, row.id, a.expectedRevision, patch, ctx.actor, a.reason, ctx.channel);
